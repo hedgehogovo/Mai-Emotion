@@ -20,7 +20,7 @@ SPEC.loader.exec_module(PACKAGE)
 from test_mai_emotion_plugin import create_plugin
 from test_mai_emotion_plugin.appraisal import incoming
 from test_mai_emotion_plugin.config import Dynamics, EmotionConfig, Integration, Profile
-from test_mai_emotion_plugin.emotion import ZERO, State, event_delta, style_hint
+from test_mai_emotion_plugin.emotion import MOOD_BOUND, SHORT_BOUND, ZERO, State, describe_pad, event_delta, style_hint
 from test_mai_emotion_plugin.maiweave import MaiWeave, Schedule, life_status
 from test_mai_emotion_plugin.storage import Store
 
@@ -99,6 +99,21 @@ class EngineTests(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_sustained_events_and_legacy_offsets_recover_without_hidden_saturation(self):
+        dynamics, profile = Dynamics(), Profile(sensitivity=1.5)
+        state = State(NOW)
+        for minute in range(8 * 60):
+            state = state.at(NOW + 60 * minute, dynamics, profile).apply((-0.18, 0.18, -0.18))
+        self.assertEqual(state.short, (-SHORT_BOUND, SHORT_BOUND, -SHORT_BOUND))
+        self.assertEqual(state.mood, (-MOOD_BOUND, MOOD_BOUND, -MOOD_BOUND))
+        self.assertAlmostEqual(state.at(state.updated + 300, dynamics, profile).short[0], -SHORT_BOUND / 2)
+        legacy = State(NOW, (-4, 8, -2), (-9, 3, -1))
+        recovered = legacy.at(NOW + 7200, dynamics, profile)
+        self.assertAlmostEqual(recovered.mood[0], -MOOD_BOUND / 2)
+        self.assertLess(max(map(abs, recovered.short)), 0.000001)
+        for original, remaining in zip(state.deviation, state.at(state.updated + 14400, dynamics, profile).deviation):
+            self.assertLess(abs(remaining), abs(original))
+
     def test_style_depends_on_profile_and_threshold(self):
         deviation = (-0.2, 0.1, 0)
         direct = style_hint(deviation, Profile(restraint=0, expression="direct"), 1, 0.035)
@@ -130,6 +145,22 @@ class EngineTests(unittest.TestCase):
         offset = Schedule(NOW).update(NOW, 30, day)
         self.assertAlmostEqual(offset.at(NOW + 30, 30)[1], 0.03)
         self.assertAlmostEqual(offset.at(NOW + 60, 30)[1], 0.015)
+        next_plan = {"title": "午饭", "start": iso(NOW + 60), "end": iso(NOW + 120), "location": "厨房"}
+        self.assertEqual(life_status(life(next_plan=next_plan), NOW, 60).next_plan["location"], "厨房")
+
+    def test_plugin_icon_matches_manifest_and_host_size_limit(self):
+        manifest = json.loads((ROOT / "_manifest.json").read_text(encoding="utf-8"))
+        icon = ROOT / manifest["display"]["icon"]["value"]
+        self.assertLessEqual(icon.stat().st_size, 512 * 1024)
+        self.assertEqual(icon.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_pad_interpretation_uses_all_three_axes_and_neutral_band(self):
+        self.assertEqual(describe_pad((0.02, 0.04, -0.06))["label"], "平静")
+        self.assertEqual(describe_pad((0.4, 0.3, 0.1))["label"], "欣喜")
+        self.assertEqual(describe_pad((0.4, -0.3, 0.1))["label"], "放松")
+        self.assertEqual(describe_pad((-0.4, 0.3, 0.2))["label"], "恼火")
+        self.assertEqual(describe_pad((-0.4, 0.3, -0.2))["label"], "担忧")
+        self.assertEqual(describe_pad((-0.1, 0.02, -0.03))["intensity"], "轻微")
 
 
 class PluginTests(unittest.IsolatedAsyncioTestCase):
@@ -142,7 +173,7 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
             paths=SimpleNamespace(data_dir=Path(directory.name)), logger=logging.getLogger("test_mai_emotion"),
             api=SimpleNamespace(call=AsyncMock(return_value={"found": False})),
             personality=SimpleNamespace(get_current=AsyncMock(side_effect=self.personality)),
-            llm=SimpleNamespace(generate=AsyncMock()))
+            llm=SimpleNamespace(generate=AsyncMock()), chat=SimpleNamespace(get_all_streams=AsyncMock(return_value=[])))
         self.plugin = await self.open_plugin()
 
     async def personality(self):
@@ -223,6 +254,7 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
         self.context.llm.generate.return_value = completion(Profile(pleasure=-0.2, expression="lively").model_dump())
         draft = await self.plugin.draft(data["signature"], data["revision"])
         self.assertTrue(draft["ok"])
+        self.assertEqual(self.context.llm.generate.await_args.kwargs["max_tokens"], 1536)
         self.assertEqual((await self.plugin.dashboard())["profile"]["pleasure"], 0)
         relation = {"platform": "qq", "session": "group", "user": "user", "level": 3}
         saved = await self.plugin.save(data["signature"], data["revision"], draft["profile"], [relation])
@@ -234,6 +266,82 @@ class PluginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(after["profile"]["pleasure"], -0.2)
         self.assertEqual(after["relationships"], [relation])
         self.assertEqual(after["revision"], saved["revision"])
+
+    async def test_panel_settings_cover_all_sections_and_persist_across_reload(self):
+        data = await self.plugin.configuration()
+        self.assertTrue(all(
+            set(data["settings"][group["id"]]) == {field["id"] for field in group["fields"]}
+            for group in data["sections"]))
+        declaration = json.loads((ROOT / "webui.json").read_text(encoding="utf-8"))
+        binding = next(page for page in declaration["pages"] if page["id"] == "configuration")["actions"]["save"]
+        self.assertEqual(set(binding["parameters"]["settings"]["properties"]), set(data["settings"]))
+        for key, spec in binding["parameters"]["settings"]["properties"].items():
+            self.assertEqual(set(spec["properties"]), set(data["settings"][key]))
+        data["settings"]["plugin"]["history_days"] = 14
+        data["settings"]["reply"]["strength"] = 0.21
+        saved = await self.plugin.save(
+            data["signature"], data["revision"], data["profile"], data["relationships"], data["settings"])
+        self.assertTrue(saved["ok"])
+        await self.plugin.on_unload()
+        self.plugin = await self.open_plugin()
+        self.assertEqual(self.plugin.settings.plugin.history_days, 14)
+        self.assertEqual(self.plugin.settings.reply.strength, 0.21)
+        await self.plugin.on_config_update("self", {}, "legacy")
+        self.assertEqual(self.plugin.settings.plugin.history_days, 14)
+        widget = await self.plugin.get_config_widget_state()
+        self.assertIn("参数配置", widget["panel_guide"].text)
+
+    async def test_linked_view_reads_details_even_with_manual_override(self):
+        official = {"found": True, "intimacy": 2, "relationship": "朋友",
+                    "scores": {"familiarity": 15, "trust": 7, "closeness": 4}}
+        self.context.api.call.return_value = official
+        data = await self.plugin.dashboard()
+        relationship = {"platform": "qq", "session": "group", "user": "user", "level": 0}
+        self.assertTrue((await self.plugin.save(data["signature"], data["revision"], data["profile"], [relationship]))["ok"])
+        self.plugin.settings.maiweave.enabled = True
+        self.plugin.life = life_status(life(), NOW, 60)
+        view = await self.plugin.view(data["signature"], *SCOPE)
+        self.assertEqual(view["life"]["current"]["title"], "读书")
+        self.assertEqual(view["relation"]["maiweave"]["name"], "朋友")
+        self.assertEqual(view["relation"]["maiweave"]["scores"]["trust"], 7)
+        self.assertEqual(view["relation"]["effective"], 0)
+        self.context.api.call.assert_awaited_once_with(
+            "ilworkcn.maiweave.get_relationship", version="1", session_id="group", user_id="user")
+        self.plugin.settings.maiweave.enabled = False
+        view = await self.plugin.view(data["signature"], *SCOPE)
+        self.assertIsNone(view["relation"]["maiweave"])
+        self.assertIsNone(view["life"])
+
+    async def test_maiweave_contacts_cover_preexisting_chat_and_use_exact_host_scope(self):
+        self.context.chat.get_all_streams.return_value = [
+            {"platform": "qq", "stream_id": "existing-private", "user_id": "account", "user_nickname": "测试人物"},
+            {"platform": "qq", "stream_id": "existing-group", "group_id": "group-number", "user_id": "group-number"},
+        ]
+        self.context.api.call.return_value = {"version": 1, "found": True, "intimacy": 1, "relationship": "朋友"}
+        data = await self.plugin.dashboard()
+        self.assertEqual(data["scopes"], [])
+        self.assertEqual(data["contacts"], [{"scope": ("qq", "existing-private", "account"), "label": "测试人物"}])
+        self.assertEqual(data["groups"][0]["session"], "existing-group")
+        self.plugin.settings.maiweave.enabled = True
+        result = await self.plugin.view(data["signature"], *data["contacts"][0]["scope"])
+        self.assertEqual(result["relation"]["effective"], 1)
+        self.assertEqual(result["view"]["emotion"]["label"], "平静")
+        self.context.api.call.assert_awaited_once_with(
+            "ilworkcn.maiweave.get_relationship", version="1", session_id="existing-private", user_id="account")
+
+    async def test_save_replay_returns_latest_values_and_invalid_save_changes_nothing(self):
+        data = await self.plugin.configuration()
+        payload = [data["signature"], data["revision"], data["profile"], data["relationships"], data["settings"]]
+        data["settings"]["reply"]["threshold"] = 0
+        invalid = await self.plugin.save(*payload)
+        self.assertFalse(invalid["ok"])
+        self.assertEqual(invalid["section"], "reply")
+        self.assertEqual(self.plugin.revision, data["revision"])
+        data["settings"]["reply"]["threshold"] = 0.045
+        saved = await self.plugin.save(*payload)
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["settings"]["reply"]["threshold"], 0.045)
+        self.assertEqual(await self.plugin.save(*payload), saved)
 
     async def test_personality_changes_during_generation(self):
         data = await self.plugin.dashboard()

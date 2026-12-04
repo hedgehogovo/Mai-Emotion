@@ -1,25 +1,58 @@
 {
   "schema_version": 2,
-  "required_capabilities": ["custom_pages", "structured_arguments"],
+  "required_capabilities": [
+    "custom_pages",
+    "structured_arguments"
+  ],
+  "workspace_title": "麦情绪",
   "pages": [
     {
       "id": "emotion",
-      "title": "麦情绪",
+      "title": "情绪概览",
       "icon": "chart",
       "mode": "custom",
       "entry": "webui/index.html",
       "layout": "document",
       "queries": {
-        "dashboard": {"api": "dashboard", "version": "1", "parameters": {}},
+        "dashboard": {
+          "api": "dashboard",
+          "version": "1",
+          "parameters": {}
+        },
         "view": {
           "api": "view",
           "version": "1",
           "parameters": {
-            "signature": {"type": "string", "required": true, "max_length": 64},
-            "platform": {"type": "string", "required": true, "max_length": 128},
-            "session": {"type": "string", "required": true, "max_length": 128},
-            "user": {"type": "string", "required": true, "max_length": 128}
+            "signature": { "type": "string", "required": true, "max_length": 64 },
+            "platform": { "type": "string", "required": true, "max_length": 128 },
+            "session": { "type": "string", "required": true, "max_length": 128 },
+            "user": { "type": "string", "required": true, "max_length": 128 }
           }
+        },
+        "branding": {
+          "api": "branding",
+          "version": "1",
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "configuration",
+      "title": "参数配置",
+      "icon": "settings",
+      "mode": "custom",
+      "entry": "webui/configuration.html",
+      "layout": "document",
+      "queries": {
+        "configuration": {
+          "api": "configuration",
+          "version": "1",
+          "parameters": {}
+        },
+        "branding": {
+          "api": "branding",
+          "version": "1",
+          "parameters": {}
         }
       },
       "actions": {
@@ -27,27 +60,36 @@
           "api": "draft",
           "version": "1",
           "parameters": {
-            "signature": {"type": "string", "required": true, "max_length": 64},
-            "revision": {"type": "integer", "required": true, "minimum": 0}
+            "signature": { "type": "string", "required": true, "max_length": 64 },
+            "revision": { "type": "integer", "required": true, "minimum": 0 }
           }
         },
         "save": {
           "api": "save",
           "version": "1",
           "parameters": {
-            "signature": {"type": "string", "required": true, "max_length": 64},
-            "revision": {"type": "integer", "required": true, "minimum": 0},
+            "signature": { "type": "string", "required": true, "max_length": 64 },
+            "revision": { "type": "integer", "required": true, "minimum": 0 },
             "profile": {
               "type": "object",
               "required": true,
               "properties": {
-                "pleasure": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
-                "arousal": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
-                "dominance": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
-                "sensitivity": {"type": "number", "required": true, "minimum": 0, "maximum": 1.5},
-                "recovery": {"type": "number", "required": true, "minimum": 0.5, "maximum": 2},
-                "restraint": {"type": "number", "required": true, "minimum": 0, "maximum": 1},
-                "expression": {"type": "string", "required": true, "choices": ["restrained", "warm", "direct", "lively"]}
+                "pleasure": { "type": "number", "required": true, "minimum": -1, "maximum": 1 },
+                "arousal": { "type": "number", "required": true, "minimum": -1, "maximum": 1 },
+                "dominance": { "type": "number", "required": true, "minimum": -1, "maximum": 1 },
+                "sensitivity": { "type": "number", "required": true, "minimum": 0, "maximum": 1.5 },
+                "recovery": { "type": "number", "required": true, "minimum": 0.5, "maximum": 2 },
+                "restraint": { "type": "number", "required": true, "minimum": 0, "maximum": 1 },
+                "expression": {
+                  "type": "string",
+                  "required": true,
+                  "choices": [
+                    "restrained",
+                    "warm",
+                    "direct",
+                    "lively"
+                  ]
+                }
               }
             },
             "relationships": {
@@ -57,10 +99,70 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "platform": {"type": "string", "required": true, "max_length": 128},
-                  "session": {"type": "string", "required": true, "max_length": 128},
-                  "user": {"type": "string", "required": true, "max_length": 128},
-                  "level": {"type": "integer", "required": true, "minimum": 0, "maximum": 3}
+                  "platform": { "type": "string", "required": true, "max_length": 128 },
+                  "session": { "type": "string", "required": true, "max_length": 128 },
+                  "user": { "type": "string", "required": true, "max_length": 128 },
+                  "level": { "type": "integer", "required": true, "minimum": 0, "maximum": 3 }
+                }
+              }
+            },
+            "settings": {
+              "type": "object",
+              "required": true,
+              "properties": {
+                "plugin": {
+                  "type": "object",
+                  "required": true,
+                  "properties": {
+                    "enabled": { "type": "boolean", "required": true },
+                    "history_days": { "type": "integer", "required": true, "minimum": 1, "maximum": 30 }
+                  }
+                },
+                "recognition": {
+                  "type": "object",
+                  "required": true,
+                  "properties": {
+                    "enabled": { "type": "boolean", "required": true },
+                    "addressed_groups_only": { "type": "boolean", "required": true },
+                    "model": { "type": "string", "required": true, "max_length": 120 },
+                    "max_chars": { "type": "integer", "required": true, "minimum": 80, "maximum": 1600 },
+                    "max_tokens": { "type": "integer", "required": true, "minimum": 192, "maximum": 4096 },
+                    "draft_max_tokens": { "type": "integer", "required": true, "minimum": 320, "maximum": 4096 },
+                    "per_minute": { "type": "integer", "required": true, "minimum": 1, "maximum": 60 },
+                    "queue_size": { "type": "integer", "required": true, "minimum": 1, "maximum": 100 },
+                    "timeout": { "type": "number", "required": true, "minimum": 0.5, "maximum": 8 },
+                    "min_confidence": { "type": "number", "required": true, "minimum": 0.65, "maximum": 0.99 }
+                  }
+                },
+                "dynamics": {
+                  "type": "object",
+                  "required": true,
+                  "properties": {
+                    "short_half_life": { "type": "integer", "required": true, "minimum": 30, "maximum": 1800 },
+                    "mood_half_life": { "type": "integer", "required": true, "minimum": 1800, "maximum": 86400 },
+                    "event_cap": { "type": "number", "required": true, "minimum": 0, "maximum": 0.18 },
+                    "burst_cap": { "type": "number", "required": true, "minimum": 0, "maximum": 0.3 }
+                  }
+                },
+                "reply": {
+                  "type": "object",
+                  "required": true,
+                  "properties": {
+                    "enabled": { "type": "boolean", "required": true },
+                    "strength": { "type": "number", "required": true, "minimum": 0, "maximum": 1 },
+                    "threshold": { "type": "number", "required": true, "minimum": 0, "maximum": 0.25 },
+                    "freshness": { "type": "integer", "required": true, "minimum": 10, "maximum": 300 }
+                  }
+                },
+                "maiweave": {
+                  "type": "object",
+                  "required": true,
+                  "properties": {
+                    "enabled": { "type": "boolean", "required": true },
+                    "timeout": { "type": "number", "required": true, "minimum": 0.2, "maximum": 4 },
+                    "poll_seconds": { "type": "integer", "required": true, "minimum": 10, "maximum": 300 },
+                    "half_life": { "type": "integer", "required": true, "minimum": 30, "maximum": 1800 }
+                  }
                 }
               }
             }

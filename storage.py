@@ -2,13 +2,14 @@ import json
 import sqlite3
 from pathlib import Path
 
-from .config import Profile, Relationship
+from .config import EmotionConfig, Profile, Relationship
 from .emotion import Scope, State, Vector, ZERO
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL);
 INSERT OR IGNORE INTO settings VALUES (1, 0);
+CREATE TABLE IF NOT EXISTS panel_config (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS relationships (
     platform TEXT, session TEXT, user TEXT, level INTEGER NOT NULL,
     PRIMARY KEY (platform, session, user)
@@ -49,6 +50,10 @@ class Store:
         row = self.db.execute("SELECT value FROM profiles WHERE id=?", (key,)).fetchone()
         return Profile.model_validate_json(row[0]) if row else Profile()
 
+    def panel_config(self) -> EmotionConfig | None:
+        row = self.db.execute("SELECT value FROM panel_config WHERE id=1").fetchone()
+        return EmotionConfig.model_validate_json(row[0]) if row else None
+
     def relationships(self) -> list[Relationship]:
         return [Relationship(platform=platform, session=session, user=user, level=level)
                 for platform, session, user, level in self.db.execute(
@@ -60,17 +65,19 @@ class Store:
         return row[0] if row else None
 
     def save(self, key: str, profile: Profile, relationships: list[Relationship], revision: int,
-             now: float, old_profile: Profile, dynamics) -> bool:
+             now: float, old_profile: Profile, current: EmotionConfig, updated_config: EmotionConfig | None) -> bool:
         with self.db:
             updated = self.db.execute("UPDATE settings SET revision=revision+1 WHERE id=1 AND revision=?", (revision,))
             if updated.rowcount == 0:
                 return False
-            if profile.recovery != old_profile.recovery:
-                self._checkpoint(key, now, old_profile, dynamics)
+            if profile.recovery != old_profile.recovery or (updated_config and current.dynamics != updated_config.dynamics):
+                self._checkpoint(key, now, old_profile, current.dynamics)
             self.db.execute("INSERT OR REPLACE INTO profiles VALUES (?,?)", (key, profile.model_dump_json()))
             self.db.execute("DELETE FROM relationships")
             self.db.executemany("INSERT INTO relationships VALUES (?,?,?,?)",
                                 [(*item.scope, item.level) for item in relationships])
+            if updated_config is not None:
+                self.db.execute("INSERT OR REPLACE INTO panel_config VALUES (1,?)", (updated_config.model_dump_json(),))
             return True
 
     def seen(self, key: str, scope: Scope, message: str) -> bool:

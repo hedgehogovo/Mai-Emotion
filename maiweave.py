@@ -32,14 +32,20 @@ def number(value) -> float | None:
 class Life:
     target: Vector
     until: float
-    title: str = ""
-    upcoming: str = ""
+    current: dict | None = None
+    next_plan: dict | None = None
     mood: float | None = None
     energy: float | None = None
+    sleeping: bool = False
+    schedule_enabled: bool = False
 
 
-def title(data) -> str:
-    return data["title"][:160] if isinstance(data, dict) and isinstance(data.get("title"), str) else ""
+def activity(data) -> dict | None:
+    if not isinstance(data, dict) or not isinstance(data.get("title"), str):
+        return None
+    return {"title": data["title"][:160],
+            "location": data["location"][:100] if isinstance(data.get("location"), str) else "",
+            "start": timestamp(data.get("start")), "end": timestamp(data.get("end"))}
 
 
 def life_status(data, now: float, ttl: float) -> Life | None:
@@ -52,28 +58,28 @@ def life_status(data, now: float, ttl: float) -> Life | None:
     expiry = min(now + ttl, queried + ttl)
     current = data.get("current")
     sleeping = data.get("effective_sleeping")
-    active = False
+    current_activity = activity(current)
+    active = (current_activity is not None and current_activity["start"] is not None
+              and current_activity["end"] is not None and current_activity["start"] <= now < current_activity["end"]
+              and current.get("status") == "active")
+    schedule_enabled = data.get("schedule_enabled") is True
     target = ZERO
     kind = None
-    if data.get("schedule_enabled") is True and type(sleeping) is bool:
-        if isinstance(current, dict):
-            start, end = timestamp(current.get("start")), timestamp(current.get("end"))
-            active = (start is not None and end is not None and start <= now < end
-                      and current.get("status") == "active")
-            if active and isinstance(current.get("kind"), str) and current["kind"] != "sleep":
-                expiry = min(expiry, end)
-                kind = current["kind"]
+    if schedule_enabled and type(sleeping) is bool:
+        if active and isinstance(current.get("kind"), str) and current["kind"] != "sleep":
+            expiry = min(expiry, current_activity["end"])
+            kind = current["kind"]
         if sleeping:
             end = timestamp(data.get("sleep_until"))
             if end is not None and now < end:
                 expiry = min(expiry, end)
                 kind = "sleep"
         target = ACTIVITIES.get(kind, ZERO)
-    next_plan = data.get("next_plan")
-    next_start = timestamp(next_plan.get("start")) if isinstance(next_plan, dict) else None
-    upcoming = title(next_plan) if next_start is not None and next_start > now else ""
-    return Life(target, expiry, title(current) if active else "", upcoming,
-                number(data.get("mood")), number(data.get("energy")))
+    next_plan = activity(data.get("next_plan"))
+    upcoming = next_plan if next_plan and next_plan["start"] is not None and next_plan["start"] > now else None
+    return Life(target, expiry, current_activity if active else None, upcoming,
+                number(data.get("mood")), number(data.get("energy")), schedule_enabled and sleeping is True,
+                schedule_enabled)
 
 
 @dataclass(frozen=True)
@@ -98,7 +104,7 @@ class MaiWeave:
     def __init__(self, api):
         self.api = api
         self.generation = 0
-        self.relations: OrderedDict[Scope, tuple[float, int | None]] = OrderedDict()
+        self.relations: OrderedDict[Scope, tuple[float, dict | None]] = OrderedDict()
 
     def clear(self) -> None:
         self.generation += 1
@@ -113,6 +119,10 @@ class MaiWeave:
         return result if generation == self.generation else None
 
     async def relationship(self, scope: Scope, now: float, config: Integration) -> int | None:
+        details = await self.relationship_details(scope, now, config)
+        return details["level"] if details else None
+
+    async def relationship_details(self, scope: Scope, now: float, config: Integration) -> dict | None:
         cached = self.relations.get(scope)
         if cached and now < cached[0]:
             self.relations.move_to_end(scope)
@@ -121,11 +131,20 @@ class MaiWeave:
         result = await self.call("get_relationship", config, session_id=scope[1], user_id=scope[2])
         if generation != self.generation:
             return None
-        level = result.get("intimacy") if isinstance(result, dict) and result.get("found") is True else None
-        if type(level) is not int or level not in range(4):
-            level = None
-        self.relations[scope] = (now + min(60, config.poll_seconds * 2), level)
+        relation = None
+        if isinstance(result, dict) and type(result.get("found")) is bool:
+            level = result.get("intimacy")
+            if result["found"] is False:
+                relation = {"found": False, "level": None}
+            elif type(level) is int and level in range(4):
+                scores = result.get("scores")
+                scores = {name: number(scores.get(name)) for name in ("familiarity", "trust", "closeness")
+                          } if isinstance(scores, dict) else {}
+                label = result.get("relationship")
+                relation = {"found": True, "level": level, "name": label[:120] if isinstance(label, str) else "",
+                            "scores": scores}
+        self.relations[scope] = (now + (min(60, config.poll_seconds * 2) if relation else 5), relation)
         self.relations.move_to_end(scope)
         if len(self.relations) > 256:
             self.relations.popitem(last=False)
-        return level
+        return relation

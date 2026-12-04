@@ -1,413 +1,336 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>麦情绪</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --page: var(--maibot-background, #f5f7fa);
-      --card: var(--maibot-surface, #fff);
-      --ink: var(--maibot-foreground, #202934);
-      --dim: var(--maibot-muted, #536173);
-      --line: var(--maibot-border, #dce3e9);
-      --accent: var(--maibot-primary, #225bad);
-      --round: var(--maibot-radius, 12px);
-      --pleasure: #b02956;
-      --arousal: #2765b9;
-      --dominance: #11745a;
-    }
-    :root.dark {
-      color-scheme: dark;
-      --page: var(--maibot-background, #181e28);
-      --card: var(--maibot-surface, #222a36);
-      --ink: var(--maibot-foreground, #f0f4fa);
-      --dim: var(--maibot-muted, #b8c5d6);
-      --line: var(--maibot-border, #465466);
-      --accent: var(--maibot-primary, #9ac4ff);
-      --pleasure: #ff8bb0;
-      --arousal: #83b7ff;
-      --dominance: #6be1b4;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; color: var(--ink); background: var(--page); font: 14px/1.6 var(--maibot-font-body, system-ui, sans-serif); }
-    main { width: min(1120px, 100%); padding: clamp(12px, 3vw, 30px); margin: auto; }
-    header, footer, .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    header { padding-bottom: 5px; }
-    h1, h2, h3, p { margin: 0; }
-    h1 { font: 650 28px/1.3 var(--maibot-font-display, system-ui, sans-serif); }
-    h2 { font-size: 17px; }
-    h3 { font-size: 14px; }
-    p, small { color: var(--dim); }
-    .card { margin: 16px 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); }
-    .section-head { margin-bottom: 12px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    button, select, input { font: inherit; color: inherit; min-width: 0; }
-    button, select, input:not([type=range]) {
-      min-height: 36px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); padding: 5px 10px;
-    }
-    button { cursor: pointer; }
-    button:hover:not(:disabled) { border-color: var(--accent); }
-    button:disabled { opacity: .55; cursor: default; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .primary { border-color: var(--accent); color: var(--accent); font-weight: 650; }
-    #scope { max-width: 100%; }
-    #notice { min-height: 1.6em; margin: 8px 0 0; }
-    #notice[data-error=true] { color: var(--pleasure); }
-    .meters, .sliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .meter, .slider { border: 1px solid var(--line); border-radius: var(--round); padding: 9px 11px; }
-    .meter output { display: block; color: var(--series); font-size: 25px; font-variant-numeric: tabular-nums; }
-    .meter meter, .slider input { display: block; width: 100%; accent-color: var(--series, var(--accent)); }
-    .meter meter::-webkit-meter-optimum-value { background: var(--series); }
-    .slider span { display: flex; justify-content: space-between; gap: 8px; }
-    .slider output { color: var(--dim); font-variant-numeric: tabular-nums; }
-    .chart { margin-top: 10px; }
-    svg { display: block; width: 100%; max-height: 260px; }
-    svg text { fill: var(--dim); font-size: 12px; }
-    svg line { stroke: var(--line); }
-    svg polyline, svg circle { stroke: var(--series); }
-    svg circle { fill: var(--series); }
-    #empty { padding: 12px 0; }
-    .pleasure { --series: var(--pleasure); }
-    .arousal { --series: var(--arousal); }
-    .dominance { --series: var(--dominance); }
-    #sources { padding-left: 1.4em; margin: 6px 0 0; }
-    #sources li + li { margin-top: 4px; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; min-width: 530px; }
-    th, td { padding: 6px 5px; text-align: left; border-bottom: 1px solid var(--line); }
-    td input { width: 100%; }
-    fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-    #expression { margin: 12px 0 8px 8px; }
-    [hidden] { display: none !important; }
-    @media (max-width: 600px) { .card { padding: 12px; } .sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>情绪概览</title>
+<style>
+  :root{color-scheme:light;--page:var(--maibot-background,#f2f5f1);--paper:var(--maibot-surface,#fff);
+    --ink:var(--maibot-foreground,#26352e);--muted:var(--maibot-muted,#52655a);--line:var(--maibot-border,#d8e4dc);
+    --brand:var(--maibot-primary,#365e4c);--sage:#30745d;--blue:#4866aa;--rose:#ad505b;--radius:22px}
+  :root.dark{color-scheme:dark;--page:var(--maibot-background,#191f1f);--paper:var(--maibot-surface,#222a28);
+    --ink:var(--maibot-foreground,#eef5f0);--muted:var(--maibot-muted,#b8c6bc);--line:var(--maibot-border,#40524a);
+    --brand:var(--maibot-primary,#a1d2b7);--sage:#88cbad;--blue:#abbaff;--rose:#ffa9b0}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);background:var(--page);font:14px/1.55 var(--maibot-font-body,system-ui,sans-serif)}
+  main{width:min(1280px,100%);margin:auto;padding:clamp(14px,3vw,42px);display:grid;gap:18px}
+  h1,h2,h3,p,figure{margin:0} h1{font:700 clamp(25px,4vw,36px)/1.15 var(--maibot-font-display,system-ui);letter-spacing:-.025em}
+  h2{font-size:18px} h3{font-size:14px} p,small{color:var(--muted)}
+  button,select,input{font:inherit;color:inherit;min-width:0;min-height:39px;border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:6px 11px}
+  button{cursor:pointer} button:hover,select:hover{border-color:var(--brand)} :focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+  button:disabled{opacity:.55;cursor:wait} .primary{color:var(--brand);font-weight:650;border-color:var(--brand)}
+  .header,.section-head,.brand,.actions,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .header,.section-head{justify-content:space-between}
+  .logo{width:56px;height:56px;border-radius:17px;background:color-mix(in srgb,var(--sage) 13%,var(--paper));object-fit:cover;border:1px solid var(--line)}
+  .brand p{margin-top:5px}
+  .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .card,.axis{min-width:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);padding:clamp(14px,2vw,24px)}
+  .emotion{--feeling:var(--sage);display:flex;align-items:center;justify-content:space-between;gap:22px;flex-wrap:wrap;
+    min-height:158px;margin-bottom:14px;background:radial-gradient(ellipse at 95% 0%,color-mix(in srgb,var(--feeling) 21%,transparent),transparent 65%),var(--paper)}
+  .emotion[data-tone=unpleasant]{--feeling:var(--rose)} .emotion[data-tone=alert]{--feeling:var(--blue)}
+  .emotion strong{display:block;margin:4px 0;color:var(--feeling);font-size:clamp(28px,4vw,47px);line-height:1.2;overflow-wrap:anywhere}
+  .emotion output{color:var(--feeling);font-size:16px;font-weight:650}
+  .axis{min-height:143px;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--series) 16%,transparent),transparent 67%),var(--paper)}
+  .axis output{display:block;font-size:clamp(28px,4vw,48px);font-weight:700;line-height:1.1;color:var(--series);font-variant-numeric:tabular-nums;margin:9px 0 12px}
+  .rail{height:5px;border-radius:100px;background:color-mix(in srgb,var(--series) 17%,var(--paper));position:relative;margin:8px 3px 1px}
+  .rail::before{content:"";position:absolute;width:1px;height:9px;top:-2px;left:50%;background:var(--series);opacity:.55}
+  .rail span{position:absolute;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;background:var(--series)}
+  .grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+  .column{display:grid;gap:14px} .wide{grid-column:1/-1}
+  .section-head{margin-bottom:12px} .section-head p{margin-top:2px}
+  .section-head select{max-width:100%}
+  .legend{gap:15px;margin:14px 0 4px}
+  .legend span{color:var(--muted);font-size:12px} .legend span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--series);display:inline-block;margin-right:5px}
+  svg{display:block;width:100%;height:auto} svg text{fill:var(--muted);font-size:12px}
+  svg line{stroke:var(--line)} svg polyline,svg circle{stroke:var(--series)} svg circle{fill:var(--series)}
+  .pleasure{--series:var(--sage)} .arousal{--series:var(--blue)} .dominance{--series:var(--rose)}
+  .blank{display:grid;place-items:center;min-height:116px;border:1px dashed var(--line);border-radius:14px;text-align:center;padding:12px;margin-top:14px}
+  .timeline{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  .timeline li{border-left:3px solid var(--line);padding:1px 0 1px 12px;overflow-wrap:anywhere}
+  .timeline strong{display:block;font-size:14px;font-weight:650}
+  .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 0}
+  .facts div,.plan,.relation-result{padding:10px 12px;border-radius:13px;background:color-mix(in srgb,var(--sage) 7%,var(--paper));overflow-wrap:anywhere}
+  .facts dt,.plan small{color:var(--muted);font-size:12px} .facts dd{margin:2px 0 0;font-weight:680;font-variant-numeric:tabular-nums}
+  .plans{display:grid;gap:8px} .plan strong{display:block;margin:2px 0} .plan p:empty{display:none}
+  .relation-result{margin-top:10px} .relation-result strong{display:block;font-size:17px}
+  #relation-scope{width:100%} #notice{color:var(--rose)} #notice:empty{display:none}
+  #group-lookup{margin-top:10px} #group-lookup summary{cursor:pointer}
+  #group-lookup form{display:grid;gap:7px;margin-top:8px} #group-lookup form>*{width:100%}
+  [hidden]{display:none!important}
+  @media(max-width:780px){.grid{grid-template-columns:1fr}.axis{min-height:115px}.card,.axis{border-radius:17px}}
+  @media(max-width:390px){.summary{gap:7px}.axis{padding:9px}.axis h3{font-size:12px}}
+</style>
 </head>
 <body>
 <main>
-  <header>
-    <div><h1>麦情绪</h1><p id="personality">正在连接 MaiBot</p></div>
-    <button type="button" id="refresh">刷新</button>
+  <header class="header">
+    <div class="brand"><img id="logo" class="logo" alt="" hidden><div><h1>情绪概览</h1><p id="personality">正在连接 MaiBot</p></div></div>
+    <div class="actions"><button type="button" id="refresh">刷新</button><button type="button" class="primary" id="configure">参数配置</button></div>
   </header>
   <p id="notice" role="status" aria-live="polite"></p>
-  <section id="overview" class="card" aria-labelledby="state-title" hidden>
-    <div class="section-head">
-      <h2 id="state-title">情绪状态</h2>
-      <select id="scope" aria-label="状态查看范围"></select>
-    </div>
-    <div id="meters" class="meters"></div>
-    <div class="chart">
-      <svg id="graph" viewBox="0 0 680 224" role="img" aria-label="愉悦度、唤醒度和掌控感时间折线"></svg>
-      <p id="empty" hidden>暂无变化记录。当前数值会在上方更新。</p>
-    </div>
-    <p id="life"></p>
-    <h3 id="sources-title" hidden>近期变化</h3>
-    <ul id="sources"></ul>
+  <section id="overview" hidden aria-label="当前情绪">
+    <article class="card emotion" id="emotion-card">
+      <div><h2>当前情绪</h2><strong id="emotion-label">—</strong><p id="emotion-description"></p></div>
+      <div><small id="emotion-scope"></small><output id="emotion-intensity"></output></div>
+    </article>
+    <div id="meters" class="summary"></div>
   </section>
-  <form id="editor" hidden>
-    <fieldset id="fields">
-      <section class="card" aria-labelledby="profile-title">
-        <div class="section-head">
-          <h2 id="profile-title">人设情绪档案</h2>
-          <button type="button" id="draft">从当前人设生成</button>
-        </div>
-        <div id="sliders" class="sliders"></div>
-        <label>表达方式<select id="expression"></select></label>
-        <p>生成草稿会把当前人设摘要交给 MaiBot 已配置的模型。草稿可编辑，保存后生效。</p>
+  <div id="details" class="grid" hidden>
+    <div class="column" id="trend-column">
+      <section class="card">
+        <div class="section-head"><div><h2>情绪趋势</h2><p id="scope-note">全局包含人设基线与日程偏移。</p></div><select id="scope" aria-label="情绪查看范围"></select></div>
+        <figure>
+          <div class="legend"><span class="pleasure">愉悦度</span><span class="arousal">唤醒度</span><span class="dominance">掌控感</span></div>
+          <svg id="graph" viewBox="0 0 660 254" role="img" aria-label="愉悦度、唤醒度和掌控感时间折线"></svg>
+          <p id="empty" class="blank" hidden>暂无变化记录。当前状态显示在上方卡片。</p>
+        </figure>
       </section>
-      <section class="card" aria-labelledby="relationships-title">
-        <div class="section-head">
-          <div><h2 id="relationships-title">手动人物关系</h2><p>按平台、会话和用户设置。同一对象的手动等级优先于 MaiWeave。</p></div>
-          <div class="actions"><button type="button" id="use-scope">添加当前对象</button><button type="button" id="add">新增关系</button></div>
-        </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th scope="col">平台</th><th scope="col">会话 ID</th><th scope="col">用户 ID</th><th scope="col">关系</th><th scope="col">操作</th></tr></thead>
-          <tbody id="relations"></tbody>
-        </table></div>
-        <p id="no-relations">暂无手动关系。</p>
+      <section class="card"><div class="section-head"><h2>近期变化</h2><small id="updated"></small></div><ul class="timeline" id="sources"></ul><p id="no-sources" hidden>此范围暂无情绪事件。</p></section>
+    </div>
+    <div class="column" id="sidebar">
+      <section class="card" id="integration">
+        <div class="section-head"><div><h2>麦织日程</h2><p id="life-status"></p></div></div>
+        <div class="plans" id="plans"></div>
+        <dl class="facts" id="life-metrics"></dl>
       </section>
-      <footer><p id="settings"></p><button type="submit" class="primary">保存档案和关系</button></footer>
-    </fieldset>
-  </form>
+      <section class="card" id="relations-card">
+        <div class="section-head"><div><h2>麦织人物关系</h2><p>查看该对象的麦织资料与实际生效等级。</p></div></div>
+        <select id="relation-scope" aria-label="查看关系的对象"></select>
+        <details id="group-lookup" hidden><summary>按群成员账号查询</summary>
+          <form id="group-form">
+            <select id="group-stream" aria-label="群聊"></select>
+            <input id="group-user" aria-label="群成员的平台用户 ID" placeholder="群成员的平台用户 ID" maxlength="128" required>
+            <button type="submit">查询群成员关系</button>
+          </form>
+        </details>
+        <div class="relation-result" id="relation" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
 </main>
 <script>
   "use strict";
-  const axes = [["pleasure", "愉悦度"], ["arousal", "唤醒度"], ["dominance", "掌控感"]];
-  const limits = [...axes.map(([key, label]) => [key, "常态" + label, -1, 1]),
-    ["sensitivity", "反应敏感度", 0, 1.5], ["recovery", "恢复速度", 0.5, 2], ["restraint", "表达克制度", 0, 1]];
-  const expressions = [["restrained", "克制"], ["warm", "温和"], ["direct", "直接"], ["lively", "活泼"]];
-  const levels = ["普通", "熟悉", "亲近", "亲密"];
+  const axes = [["pleasure","愉悦度"],["arousal","唤醒度"],["dominance","掌控感"]];
+  const levels = ["普通","熟悉","亲近","亲密"];
   const node = id => document.getElementById(id);
-  const date = time => new Date(time * 1000).toLocaleString("zh-CN", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  const globalScope = JSON.stringify(["","",""]);
+  const moment = time => new Date(time * 1000).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
   const signed = value => (value > 0 ? "+" : "") + value.toFixed(2);
-  const svgNs = "http://www.w3.org/2000/svg";
-  const scopeValue = row => JSON.stringify(row);
-  let snapshot, bridge, busy = false, dirty = false, viewing = false;
+  const svg = "http://www.w3.org/2000/svg";
+  let bridge, snapshot, busy = false, pending = false, refreshNeeded = false;
+  let groupTarget = null;
 
   function element(tag, text) {
-    const result = document.createElement(tag);
-    if (text !== undefined) result.textContent = text;
-    return result;
+    const item = document.createElement(tag);
+    if (text !== undefined) item.textContent = text;
+    return item;
   }
-
   function option(value, label) {
-    const result = element("option", label);
-    result.value = value;
-    return result;
+    const item = element("option", label);
+    item.value = value;
+    return item;
   }
-
-  function shape(tag, properties, text) {
-    const result = document.createElementNS(svgNs, tag);
-    for (const [key, value] of Object.entries(properties)) result.setAttribute(key, value);
-    if (text !== undefined) result.textContent = text;
-    return result;
+  function shape(tag, attributes, text) {
+    const item = document.createElementNS(svg, tag);
+    for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, value);
+    if (text !== undefined) item.textContent = text;
+    return item;
   }
-
-  function notice(text, error = false) {
-    node("notice").textContent = text;
-    node("notice").dataset.error = String(error);
-  }
-
   function theme(context) {
     document.documentElement.classList.toggle("dark", context?.theme === "dark");
   }
-
-  function renderView(data) {
-    node("meters").replaceChildren(...axes.map(([key, label], index) => {
-      const item = element("div"), meter = element("meter");
-      item.className = "meter " + key;
-      meter.min = -1;
-      meter.max = 1;
-      meter.value = data.pad[index];
-      meter.setAttribute("aria-label", label);
-      item.append(element("h3", label), element("output", signed(data.pad[index])), meter);
-      return item;
+  async function request(alias, args) {
+    const response = await bridge.query(alias, args);
+    if (!response.ok) throw new Error(response.message);
+    return response;
+  }
+  function renderView(data, scope) {
+    node("scope-note").textContent = scope === globalScope ? "全局包含人设基线与日程偏移。" : "此对象的对话反应叠加在全局状态之上。";
+    const emotion = data.emotion;
+    if (emotion) {
+      node("emotion-card").dataset.tone = emotion.tone;
+      node("emotion-label").textContent = emotion.label;
+      node("emotion-description").textContent = emotion.description;
+      node("emotion-intensity").textContent = " · " + emotion.intensity;
+      node("emotion-scope").textContent = scope === globalScope ? "全局心境" : "当前对话对象";
+    }
+    node("meters").replaceChildren(...axes.map(([key,label], index) => {
+      const card = element("article"), rail = element("div"), pin = element("span");
+      card.className = "axis " + key;
+      rail.className = "rail";
+      pin.style.left = (data.pad[index] + 1) * 50 + "%";
+      rail.append(pin);
+      card.append(element("h3", label), element("output", signed(data.pad[index])), rail);
+      return card;
     }));
+    node("updated").textContent = moment(data.time);
     const graph = node("graph"), history = data.history;
     graph.replaceChildren();
     graph.toggleAttribute("hidden", history.length === 0);
     node("empty").hidden = history.length > 0;
-    node("sources-title").hidden = history.length === 0;
-    node("sources").replaceChildren(...history.slice(-5).reverse().map(item => {
-      const changes = item.delta.map((value, index) => value ? axes[index][1] + " " + signed(value) : "").filter(Boolean);
-      return element("li", date(item.time) + " · " + item.label + (changes.length ? " · " + changes.join("、") : ""));
+    node("no-sources").hidden = history.length > 0;
+    node("sources").replaceChildren(...history.slice(-5).reverse().map(point => {
+      const row = element("li");
+      const changes = point.delta.map((value, index) => value ? axes[index][1] + " " + signed(value) : "").filter(Boolean);
+      row.append(element("strong", point.label), element("small", [moment(point.time), ...changes].join(" · ")));
+      return row;
     }));
     if (!history.length) return;
-    const start = history[0].time, span = Math.max(1, data.time - start);
-    const points = [...history, {time: data.time, pad: data.pad}];
-    const x = time => 40 + (time - start) / span * 606;
-    const y = value => 104 - value * 84;
-    for (const value of [1, 0.5, 0, -0.5, -1]) {
-      graph.append(shape("line", {x1: 40, x2: 646, y1: y(value), y2: y(value)}),
-        shape("text", {x: 32, y: y(value) + 4, "text-anchor": "end"}, String(value)));
+    const first = history[0].time, elapsed = Math.max(1, data.time - first);
+    const y = value => 112 - value * 85;
+    const x = time => 44 + (time - first) / elapsed * 584;
+    const points = [...history,{time:data.time,pad:data.pad}];
+    for (const value of [1, .5, 0, -.5, -1]) {
+      graph.append(shape("line",{x1:44,x2:628,y1:y(value),y2:y(value),"stroke-dasharray":value === 0 ? "4 4" : "none"}),
+        shape("text",{x:34,y:y(value)+4,"text-anchor":"end"},String(value)));
     }
-    graph.append(shape("text", {x: 40, y: 212}, date(start)),
-      shape("text", {x: 646, y: 212, "text-anchor": "end"}, date(data.time)));
+    graph.append(shape("text",{x:44,y:229},moment(first)),shape("text",{x:628,y:229,"text-anchor":"end"},moment(data.time)));
     axes.forEach(([key], index) => {
-      const coordinates = points.map(point => x(point.time) + "," + y(point.pad[index]));
-      graph.append(shape("polyline", {points: coordinates.join(" "), class: key, fill: "none",
-        "stroke-width": 2, "vector-effect": "non-scaling-stroke"}),
-        shape("circle", {cx: x(data.time), cy: y(data.pad[index]), r: 3.5, class: key}));
+      const line = points.map(point => x(point.time) + "," + y(point.pad[index])).join(" ");
+      graph.append(shape("polyline",{points:line,class:key,fill:"none","stroke-width":2.5,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"}),
+        shape("circle",{cx:x(data.time),cy:y(data.pad[index]),r:4,class:key}));
     });
   }
-
-  function renderProfile(profile) {
-    node("sliders").replaceChildren(...limits.map(([key, label, min, max]) => {
-      const container = element("label"), labelLine = element("span"), input = element("input");
-      const output = element("output", Number(profile[key]).toFixed(2));
-      container.className = "slider";
-      input.id = key;
-      input.type = "range";
-      input.min = min;
-      input.max = max;
-      input.step = "any";
-      input.value = profile[key];
-      input.setAttribute("aria-label", label);
-      input.addEventListener("input", () => { output.textContent = Number(input.value).toFixed(2); });
-      labelLine.append(element("span", label), output);
-      container.append(labelLine, input);
-      return container;
-    }));
-    const expression = node("expression");
-    expression.replaceChildren(...expressions.map(([key, label]) => option(key, label)));
-    expression.value = profile.expression;
+  function fact(label, text) {
+    const box = element("div");
+    box.append(element("dt",label),element("dd",text));
+    return box;
   }
-
-  function toggleRows() {
-    node("no-relations").hidden = node("relations").children.length !== 0;
+  function plan(label, entry, emptyText) {
+    const card = element("div");
+    card.className = "plan";
+    const range = [entry?.start,entry?.end].filter(Number.isFinite).map(moment).join(" – ");
+    card.append(element("small",label),element("strong",entry?.title || emptyText),
+      element("p",[range,entry?.location].filter(Boolean).join(" · ")));
+    return card;
   }
-
-  function appendRelationship(data = {}) {
-    const list = node("relations");
-    if (list.children.length >= 100) {
-      notice("最多可设置 100 条手动关系。", true);
+  function renderLife(enabled, life) {
+    node("details").classList.toggle("linked", enabled);
+    node("sidebar").hidden = !enabled;
+    node("trend-column").classList.toggle("wide", !enabled);
+    node("life-status").textContent = life ? life.sleeping ? "正在休息" : life.schedule_enabled ? "日程联动中" : "全天候模式" : "暂未收到有效日程";
+    node("plans").replaceChildren(...(life ? [plan("当前活动",life.current,life.sleeping ? "睡眠" : "空闲"),
+      plan("下一项",life.next_plan,"暂无安排")] : []));
+    node("life-metrics").replaceChildren(...(life ? [
+      fact("麦织精力",life.energy === null ? "—" : life.energy.toFixed(1)),
+      fact("麦织心情",life.mood === null ? "—" : signed(life.mood))
+    ] : []));
+  }
+  function renderRelationship(scope, relation) {
+    const target = node("relation");
+    if (!scope || scope === globalScope) {
+      target.replaceChildren(element("p","暂无可查看的对象。可查询已知群聊的成员，或在参数配置中添加对象。"));
       return;
     }
-    const row = element("tr");
-    for (const [key, label] of [["platform", "平台"], ["session", "会话 ID"], ["user", "用户 ID"]]) {
-      const cell = element("td"), input = element("input");
-      input.dataset.key = key;
-      input.setAttribute("aria-label", label);
-      input.maxLength = 128;
-      input.required = true;
-      input.value = data[key] ?? "";
-      cell.append(input);
-      row.append(cell);
-    }
-    const relation = element("td"), select = element("select");
-    select.setAttribute("aria-label", "关系等级");
-    select.dataset.key = "level";
-    select.append(...levels.map((label, index) => option(index, label)));
-    select.value = data.level ?? 0;
-    relation.append(select);
-    const actions = element("td"), remove = element("button", "移除");
-    remove.type = "button";
-    remove.addEventListener("click", () => { row.remove(); dirty = true; toggleRows(); });
-    actions.append(remove);
-    row.append(relation, actions);
-    list.append(row);
-    toggleRows();
-  }
-
-  function renderDashboard(data) {
-    const scope = node("scope"), selected = scope.value;
-    snapshot = data;
-    node("personality").textContent = data.personality;
-    scope.replaceChildren(option(scopeValue(["", "", ""]), "全局 · 仅人设与日程"),
-      ...data.scopes.map(row => option(scopeValue(row), row.join(" / "))));
-    if ([...scope.options].some(item => item.value === selected)) scope.value = selected;
-    node("use-scope").disabled = !JSON.parse(scope.value)[0];
-    renderView(data.view);
-    renderProfile(data.profile);
-    node("relations").replaceChildren();
-    data.relationships.forEach(appendRelationship);
-    toggleRows();
-    const life = data.life;
-    node("life").textContent = !data.weave ? "MaiWeave 联动关闭" : life ? [
-      life.current && "当前活动 " + life.current, life.next && "下一项 " + life.next,
-      life.energy !== null && "MaiWeave 精力 " + life.energy.toFixed(1),
-      life.mood !== null && "MaiWeave 心情 " + life.mood.toFixed(1)
-    ].filter(Boolean).join(" · ") || "MaiWeave 暂无活动" : "MaiWeave 暂无有效状态";
-    node("settings").textContent = data.enabled ? "事件识别" + (data.recognition ? "开启" : "关闭") +
-      " · 回复影响" + (data.reply ? "开启" : "关闭") + " · 在 MaiBot 的插件配置中调整" : "情绪功能已停用";
-    node("overview").hidden = false;
-    node("editor").hidden = false;
-  }
-
-  async function call(type, alias, data = {}) {
-    try {
-      const response = await bridge[type](alias, data);
-      if (response?.ok === true) return response;
-      notice(response?.message || "MaiBot 返回的数据不完整。", true);
-    } catch {
-      notice("与 MaiBot 的连接失败，请检查插件是否在线后重试。", true);
-    }
-    return null;
-  }
-
-  async function refreshView() {
-    if (!snapshot || viewing || busy || document.hidden) return;
-    const selected = node("scope").value;
-    const [platform, session, user] = JSON.parse(selected);
-    node("use-scope").disabled = !platform;
-    viewing = true;
-    try {
-      const result = await call("query", "view", {signature: snapshot.signature, platform, session, user});
-      if (result && node("scope").value === selected) renderView(result.view);
-    } finally {
-      viewing = false;
-    }
-    if (node("scope").value !== selected) await refreshView();
-  }
-
-  async function locked(work) {
-    if (busy) return;
-    busy = true;
-    node("fields").disabled = true;
-    node("refresh").disabled = true;
-    try { await work(); } finally {
-      busy = false;
-      node("fields").disabled = false;
-      node("refresh").disabled = false;
-    }
-  }
-
-  async function refresh() {
-    if (!bridge) return;
-    await locked(async () => {
-      if (dirty && !node("refresh").dataset.discard) {
-        node("refresh").dataset.discard = "yes";
-        notice("再次点击刷新会放弃尚未保存的编辑。");
-        return;
+    const remote = relation?.maiweave;
+    const upstream = remote?.found ? (remote.name ? remote.name + " · " : "") + levels[remote.level]
+      : remote ? "麦织暂无此人物的关系记录" : "暂时无法读取麦织关系";
+    const effective = levels[relation?.effective ?? 0];
+    const source = relation?.manual != null ? "手动设置" : remote?.found ? "麦织等级" : "默认等级";
+    target.replaceChildren(element("p","麦织关系"),element("strong",upstream),element("p","当前生效 · " + effective + "（" + source + "）"));
+    if (remote?.scores) {
+      const scores = Object.entries({familiarity:"熟悉度",trust:"信任度",closeness:"亲近度"})
+        .filter(([key]) => Number.isFinite(remote.scores[key]));
+      if (scores.length) {
+        const grid = element("dl"); grid.className = "facts";
+        grid.append(...scores.map(([key,label]) => fact(label,remote.scores[key].toFixed(1))));
+        target.append(grid);
       }
-      delete node("refresh").dataset.discard;
-      const result = await call("query", "dashboard");
-      if (!result) return;
-      renderDashboard(result);
-      dirty = false;
-      notice("");
-    });
-    if (snapshot && JSON.parse(node("scope").value)[0]) await refreshView();
+    }
   }
-
-  async function generate() {
-    await locked(async () => {
-      notice("正在根据当前人设生成草稿…");
-      const result = await call("action", "draft", {signature: snapshot.signature, revision: snapshot.revision});
-      if (!result) return;
-      renderProfile(result.profile);
-      dirty = true;
-      notice("草稿已填入，保存后生效。");
-    });
+  function renderSnapshot(data) {
+    snapshot = data;
+    node("personality").textContent = "当前人设 · " + data.personality + (data.enabled ? "" : " · 情绪已停用");
+    const target = node("scope"), old = target.value || globalScope;
+    const relation = node("relation-scope"), previous = relation.value;
+    const contacts = (data.contacts || []).map(item => [JSON.stringify(item.scope),item.label + " · " + item.scope[0]]);
+    const labels = new Map(contacts);
+    const options = data.scopes.map(row => [JSON.stringify(row),labels.get(JSON.stringify(row)) || row.join(" / ")]);
+    target.replaceChildren(option(globalScope,"全局"),...options.map(([value,label]) => option(value,label)));
+    target.value = options.some(([value]) => value === old) ? old : globalScope;
+    const people = new Map([...contacts,...options]);
+    if (groupTarget) people.set(...groupTarget);
+    relation.replaceChildren(...[...people].map(([value,label]) => option(value,label)));
+    relation.value = people.has(previous) ? previous : target.value !== globalScope ? target.value : people.keys().next().value || "";
+    const groups = data.groups || [], group = node("group-stream"), previousGroup = group.value;
+    node("group-lookup").hidden = groups.length === 0;
+    group.replaceChildren(...groups.map(item => option(JSON.stringify([item.platform,item.session]),item.label)));
+    if ([...group.options].some(item => item.value === previousGroup)) group.value = previousGroup;
+    node("overview").hidden = false;
+    node("details").hidden = false;
   }
-
-  function settingsPayload() {
-    const profile = Object.fromEntries(limits.map(([key]) => [key, Number(node(key).value)]));
-    profile.expression = node("expression").value;
-    const relationships = [...node("relations").rows].map(row => Object.fromEntries(
-      [...row.querySelectorAll("[data-key]")].map(field => [field.dataset.key,
-        field.dataset.key === "level" ? Number(field.value) : field.value.trim()])));
-    return {signature: snapshot.signature, revision: snapshot.revision, profile, relationships};
+  function viewArgs(scope) {
+    const [platform,session,user] = JSON.parse(scope);
+    return {signature:snapshot.signature,platform,session,user};
   }
-
-  async function save(event) {
-    event.preventDefault();
-    await locked(async () => {
-      const result = await call("action", "save", settingsPayload());
-      if (!result) return;
-      snapshot.revision = result.revision;
-      dirty = false;
-      delete node("refresh").dataset.discard;
-      notice("档案和关系已保存。");
-    });
+  async function refresh(full = false) {
+    refreshNeeded ||= full;
+    if (busy) { pending = true; return; }
+    busy = true;
+    node("refresh").disabled = true;
+    try {
+      const loadDashboard = refreshNeeded || !snapshot;
+      refreshNeeded = false;
+      if (loadDashboard) renderSnapshot(await request("dashboard"));
+      const scope = node("scope").value;
+      const selected = node("relation-scope").value;
+      let result = scope === globalScope && loadDashboard ? snapshot : await request("view",viewArgs(scope));
+      if (node("scope").value === scope) renderView(result.view,scope);
+      renderLife(result.weave,result.life);
+      if (result.weave && selected) {
+        if (scope !== selected) result = await request("view",viewArgs(selected));
+        if (node("relation-scope").value === selected) renderRelationship(selected,result.relation);
+      } else renderRelationship("",null);
+      node("notice").textContent = "";
+    } catch (error) {
+      node("notice").textContent = error?.message?.startsWith("人设") ? error.message : "读取麦情绪失败，请刷新重试。";
+    } finally {
+      busy = false;
+      node("refresh").disabled = false;
+      if (pending) { pending = false; void refresh(); }
+    }
   }
-
   async function start() {
     bridge = window.maibot;
     try {
       if (!bridge) throw new Error();
       theme(await bridge.ready);
     } catch {
-      bridge = null;
-      node("personality").textContent = "侧栏未连接";
-      notice("请在 MaiBot 的插件侧栏打开麦情绪。", true);
+      node("notice").textContent = "请在 MaiBot 的插件侧栏打开麦情绪。";
       return;
     }
-    await refresh();
-    setInterval(refreshView, 20000);
+    await refresh(true);
+    try {
+      const logo = await bridge.query("branding");
+      if (logo.src?.startsWith("data:image/png;base64,")) {
+        node("logo").src = logo.src;
+        node("logo").hidden = false;
+      }
+    } catch {}
+    setInterval(() => { if (!document.hidden) void refresh(true); }, 20000);
   }
-
   window.addEventListener("maibot:context", event => theme(event.detail));
-  node("refresh").addEventListener("click", refresh);
-  node("draft").addEventListener("click", generate);
-  node("scope").addEventListener("change", refreshView);
-  node("editor").addEventListener("input", () => { dirty = true; });
-  node("editor").addEventListener("submit", save);
-  node("add").addEventListener("click", () => { appendRelationship(); dirty = true; });
-  node("use-scope").addEventListener("click", () => {
-    const [platform, session, user] = JSON.parse(node("scope").value);
-    if (platform) { appendRelationship({platform, session, user}); dirty = true; }
+  node("refresh").addEventListener("click",() => refresh(true));
+  node("scope").addEventListener("change",() => {
+    if (node("scope").value !== globalScope) node("relation-scope").value = node("scope").value;
+    return refresh();
+  });
+  node("relation-scope").addEventListener("change",() => refresh());
+  node("group-form").addEventListener("submit",event => {
+    event.preventDefault();
+    const user = node("group-user").value.trim();
+    if (!user || !node("group-stream").value) return;
+    const value = JSON.stringify([...JSON.parse(node("group-stream").value),user]);
+    const label = node("group-stream").selectedOptions[0]?.textContent || "群聊";
+    groupTarget = [value,label + " · " + user];
+    const target = node("relation-scope");
+    if (![...target.options].some(item => item.value === value)) target.append(option(value,groupTarget[1]));
+    target.value = value;
+    return refresh();
+  });
+  node("configure").addEventListener("click",async () => {
+    try { await bridge.navigate("configuration"); }
+    catch { node("notice").textContent = "暂时无法打开参数配置。"; }
   });
   void start();
 </script>

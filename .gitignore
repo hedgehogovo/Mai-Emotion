@@ -1,6 +1,8 @@
 /config.toml
 /.env
 /.venv/
+/logs/
+/config_back/
 __pycache__/
 *.py[cod]
 *.sqlite3*

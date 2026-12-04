@@ -1,23 +1,24 @@
 import asyncio
+import base64
 import hashlib
 import json
 import time
 from collections import OrderedDict, deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from maibot_sdk import API, HookHandler, MaiBotPlugin
+from maibot_sdk import API, ConfigWidget, ConfigWidgetState, HookHandler, MaiBotPlugin
 from maibot_sdk.types import HookMode, HookOrder
 from pydantic import ValidationError
 
 from .appraisal import (APPRAISAL, CONTROL, IMPACT, KINDS, PROFILE_PROMPT, RELEVANCE,
-                        Facts, Incoming, data_prompt, eligible, incoming, parse_result, profile_source)
-from .config import EmotionConfig, Profile, Relationship
-from .emotion import GLOBAL, LABELS, ZERO, Scope, State, add, event_delta, style_hint
+                        Facts, Incoming, addresses_account, data_prompt, eligible, incoming, parse_result, profile_source)
+from .config import EmotionConfig, Profile, Relationship, settings_sections, validate_settings
+from .emotion import GLOBAL, LABELS, ZERO, Scope, State, add, describe_pad, event_delta, style_hint
 from .maiweave import Life, MaiWeave, Schedule, life_status
 from .storage import Store
 
-CONFLICT = {"ok": False, "message": "人设或配置已变更。当前编辑仍在，请重新载入后再保存。"}
+CONFLICT = {"ok": False, "code": "conflict", "message": "人设或配置已变更。你的修改仍在，请重新载入后核对。"}
 PERSONALITY_ERROR = {"ok": False, "message": "暂时无法读取 MaiBot 当前人设，请稍后重试。"}
 
 
@@ -41,13 +42,29 @@ class ReplyTarget:
 class EmotionPlugin(MaiBotPlugin):
     config_model = EmotionConfig
     config_reload_subscriptions = ("bot", "model")
+    config_widgets = [ConfigWidget(id="panel_guide", kind="status", label="建议使用麦情绪面板配置")]
     clock = staticmethod(time.time)
 
+    @classmethod
+    def build_config_schema(cls, **kwargs) -> dict:
+        result = super().build_config_schema(**kwargs)
+        for key, section in result["sections"].items():
+            section["collapsed"] = key != "plugin"
+            for field in section["fields"].values():
+                field["label"] = field["description"]
+        return result
+
+    async def get_config_widget_state(self) -> dict[str, ConfigWidgetState]:
+        return {"panel_guide": ConfigWidgetState(
+            text="请在 WebUI 侧栏打开「麦情绪 → 参数配置」。面板可编辑全部运行参数、人设档案和手动关系，首次保存后以面板参数为准。")}
+
     async def on_load(self) -> None:
-        self.settings = self.config.model_copy(deep=True)
         directory = Path(self.ctx.paths.data_dir)
         directory.mkdir(parents=True, exist_ok=True)
         self.store = Store(directory / "emotion.sqlite3")
+        panel = self.store.panel_config()
+        self.settings = panel or self.config.model_copy(deep=True)
+        self.uses_panel_config = panel is not None
         self.weave = MaiWeave(self.ctx.api)
         self.schedule = Schedule(self.clock())
         self.life: Life | None = None
@@ -65,6 +82,11 @@ class EmotionPlugin(MaiBotPlugin):
         self.calls: deque[float] = deque()
         self.targets: OrderedDict[tuple[str, str], ReplyTarget | None] = OrderedDict()
         self.identities: OrderedDict[tuple[str, str], Scope | None] = OrderedDict()
+        self.recent_scopes: OrderedDict[Scope, None] = OrderedDict()
+        self.contacts: list[dict] = []
+        self.groups: list[dict] = []
+        self.directory_until = 0.0
+        self.directory_lock = asyncio.Lock()
         self.quotes: OrderedDict[tuple[Scope, str], tuple[float, str]] = OrderedDict()
         self.tasks: list[asyncio.Task] = []
         self.store.prune(self._since())
@@ -105,25 +127,34 @@ class EmotionPlugin(MaiBotPlugin):
         async with self.lifecycle_lock:
             if not self.active:
                 return
-            self._invalidate()
-            self.revision = self.store.advance_revision()
             if scope == "bot":
                 await self.refresh_profile()
                 return
-            if scope != "self":
+            if scope == "model":
+                self._invalidate()
                 return
-            previous = self.settings
+            if scope != "self" or self.uses_panel_config:
+                return
             current = self.config.model_copy(deep=True)
-            if self.key and previous.dynamics != current.dynamics:
-                self.store.checkpoint(self.key, self.clock(), self.profile, previous.dynamics)
-            self.settings = current
-            self.weave.clear()
-            self.life = None
-            now = self.clock()
-            self.schedule = self.schedule.update(now, previous.maiweave.half_life, None)
-            await self._stop_tasks()
-            self.store.prune(self._since())
-            self._start_tasks()
+            if current == self.settings:
+                return
+            self._invalidate()
+            self.revision = self.store.advance_revision()
+            if self.key and self.settings.dynamics != current.dynamics:
+                self.store.checkpoint(self.key, self.clock(), self.profile, self.settings.dynamics)
+            await self._apply_settings(current)
+
+    async def _apply_settings(self, current: EmotionConfig) -> None:
+        previous = self.settings
+        if previous == current:
+            return
+        self.weave.clear()
+        self.life = None
+        now = self.clock()
+        self.schedule = self.schedule.update(now, previous.maiweave.half_life, None)
+        await self._stop_tasks()
+        self.settings = current
+        self._start_tasks()
 
     async def refresh_profile(self) -> bool:
         async with self.profile_lock:
@@ -209,10 +240,16 @@ class EmotionPlugin(MaiBotPlugin):
     @HookHandler("chat.receive.after_process", description="旁路识别入站文本事件", mode=HookMode.OBSERVE)
     async def observe_message(self, **kwargs) -> None:
         config = self.settings.recognition
-        if not self.active or not self.signature or not self.settings.plugin.enabled or not config.enabled:
+        if (not self.active or not self.signature or not self.settings.plugin.enabled
+                or not (config.enabled or self.settings.maiweave.enabled)):
             return
-        message = incoming(kwargs.get("message"), config.max_chars, config.addressed_groups_only)
+        payload = kwargs.get("message")
+        message = incoming(payload, config.max_chars, False)
         if message is None:
+            return
+        self._remember(self.recent_scopes, message.scope, None, 100)
+        if not config.enabled or (config.addressed_groups_only and payload["message_info"].get("group_info") is not None
+                                  and not addresses_account(payload)):
             return
         now = self.clock()
         reply_key = (message.scope[1], message.message_id)
@@ -280,12 +317,13 @@ class EmotionPlugin(MaiBotPlugin):
                                 self.profile, relationship, self.settings.dynamics,
                                 self.store.spent(self.key, message.scope, now))
             if kind == "relief":
-                delta = (min(delta[0], max(0, -state.short[0] - state.mood[0])),
-                         max(delta[1], min(0, -state.short[1] - state.mood[1])),
-                         min(delta[2], max(0, -state.short[2] - state.mood[2])))
-        state = state.apply(delta)
-        if self.store.record(self.key, message.scope, message.message_id, now, state, kind,
-                             state.pad(self.profile, self._schedule(now)), delta):
+                pleasure, arousal, dominance = state.deviation
+                delta = (min(delta[0], max(0, -pleasure)), max(delta[1], min(0, -arousal)),
+                         min(delta[2], max(0, -dominance)))
+        updated = state.apply(delta)
+        applied = tuple(round(after - before, 12) for before, after in zip(state.deviation, updated.deviation))
+        if self.store.record(self.key, message.scope, message.message_id, now, updated, kind,
+                             updated.pad(self.profile, self._schedule(now)), applied):
             reply_key = (message.scope[1], message.message_id)
             if self.identities.get(reply_key) == message.scope:
                 self._remember(self.targets, reply_key, ReplyTarget(message.scope, work.received))
@@ -310,9 +348,10 @@ class EmotionPlugin(MaiBotPlugin):
         if target is None or now - target.received > config.freshness:
             return {"action": "continue"}
         state = self.store.state(self.key, target.scope, now).at(now, self.settings.dynamics, self.profile)
-        hint = style_hint(add(state.short, state.mood, self._schedule(now)), self.profile, config.strength, config.threshold)
+        hint = style_hint(add(state.deviation, self._schedule(now)), self.profile, config.strength, config.threshold)
         if not hint:
             return {"action": "continue"}
+        self.ctx.logger.debug("麦情绪已为当前回复附加语气提示")
         return {"action": "continue", "modified_kwargs": {**kwargs, "extra_prompt": "\n".join(filter(None, (existing, hint)))}}
 
     def _source_for_model(self, limit: int) -> str:
@@ -327,24 +366,86 @@ class EmotionPlugin(MaiBotPlugin):
         history = self.store.history(self.key, scope, self._since(), 240)
         for point in history:
             point["label"] = LABELS.get(point["kind"], "日程偏移")
-        return {"time": now, "pad": state.pad(self.profile, offset), "history": history, "schedule": offset}
+        pad = state.pad(self.profile, offset)
+        return {"time": now, "pad": pad, "emotion": describe_pad(pad), "history": history, "schedule": offset}
+
+    async def _refresh_directory(self) -> None:
+        async with self.directory_lock:
+            now = self.clock()
+            if now < self.directory_until:
+                return
+            self.directory_until = now + 30
+            try:
+                streams = await asyncio.wait_for(self.ctx.chat.get_all_streams(platform="all_platforms"), 1.5)
+            except Exception:
+                self.directory_until = now + 5
+                return
+            contacts, groups = {}, {}
+            if not isinstance(streams, list):
+                return
+            for stream in streams:
+                if not isinstance(stream, dict):
+                    continue
+                platform = stream.get("platform")
+                session = stream.get("stream_id") or stream.get("session_id")
+                if not all(isinstance(value, str) and 0 < len(value) <= 128 for value in (platform, session)):
+                    continue
+                user = stream.get("user_id")
+                if stream.get("is_group_session") or stream.get("group_id"):
+                    groups[(platform, session)] = {"platform": platform, "session": session,
+                                                  "label": str(stream.get("group_name") or stream.get("group_id") or session)[:120]}
+                elif isinstance(user, str) and 0 < len(user) <= 128:
+                    scope = (platform, session, user)
+                    label = str(stream.get("user_cardname") or stream.get("user_nickname") or user)[:120]
+                    contacts[scope] = {"scope": scope, "label": label}
+            self.contacts = sorted(contacts.values(), key=lambda item: item["scope"][0] == "internal")[:100]
+            self.groups = list(groups.values())[:100]
+
+    def _life_view(self) -> dict | None:
+        if not self._linked() or not self.life or self.clock() >= self.life.until:
+            return None
+        return asdict(self.life)
+
+    def _linked(self) -> bool:
+        return self.settings.plugin.enabled and self.settings.maiweave.enabled
+
+    @API("branding", description="读取侧栏图标")
+    async def branding(self) -> dict:
+        icon = Path(__file__).parent / "assets" / "icon.png"
+        return {"src": "data:image/png;base64," + base64.b64encode(icon.read_bytes()).decode("ascii")}
 
     @API("dashboard", description="读取麦情绪侧栏状态")
     async def dashboard(self) -> dict:
         if not self.active or not await self.refresh_profile():
             return PERSONALITY_ERROR
+        await self._refresh_directory()
+        if not self.active or not self.signature:
+            return PERSONALITY_ERROR
         relationships = self.store.relationships()
-        recent = tuple(scope for scope in reversed(self.identities.values()) if scope)
+        recent = tuple(reversed(self.recent_scopes))
         observed = dict.fromkeys((*recent, *self.store.scopes(self.key, self._since())))
-        scopes = dict.fromkeys([*(row.scope for row in relationships), *list(observed)[:100]])
-        life = self.life if self.life and self.clock() < self.life.until else None
+        scopes = dict.fromkeys([*list(observed)[:100], *(row.scope for row in relationships)])
         return {"ok": True, "personality": self.source["name"] or "当前未命名人设", "signature": self.signature,
                 "revision": self.revision, "profile": self.profile.model_dump(),
                 "relationships": [row.model_dump() for row in relationships], "scopes": list(scopes),
-                "view": self._view(GLOBAL), "weave": self.settings.maiweave.enabled,
-                "life": {"current": life.title, "next": life.upcoming, "mood": life.mood, "energy": life.energy}
-                if life else None, "enabled": self.settings.plugin.enabled,
+                "contacts": self.contacts, "groups": self.groups,
+                "view": self._view(GLOBAL), "weave": self._linked(), "life": self._life_view(),
+                "enabled": self.settings.plugin.enabled,
                 "recognition": self.settings.recognition.enabled, "reply": self.settings.reply.enabled}
+
+    @API("configuration", description="读取参数配置、人设和手动人物关系")
+    async def configuration(self) -> dict:
+        snapshot = await self.dashboard()
+        if not snapshot["ok"]:
+            return snapshot
+        return {key: snapshot[key] for key in ("ok", "personality", "signature", "revision", "profile",
+                                               "relationships", "scopes", "contacts", "groups")} | {
+            "sections": settings_sections(),
+            "settings": self._editable_settings(),
+        }
+
+    def _editable_settings(self) -> dict:
+        return self.settings.model_dump(exclude={"plugin": {"config_version"}})
 
     @API("view", description="读取指定聊天对象的情绪和历史")
     async def view(self, signature: str, platform: str, session: str, user: str) -> dict:
@@ -353,7 +454,16 @@ class EmotionPlugin(MaiBotPlugin):
         scope = (platform, session, user)
         if scope != GLOBAL and not all(scope):
             return {"ok": False, "message": "请同时选择平台、会话和用户。"}
-        return {"ok": True, "view": self._view(scope)}
+        epoch = self.epoch
+        linked = await self.weave.relationship_details(scope, self.clock(), self.settings.maiweave) \
+            if scope != GLOBAL and self._linked() else None
+        if not self.active or epoch != self.epoch:
+            return CONFLICT
+        manual = self.store.level(scope) if scope != GLOBAL else None
+        level = linked["level"] if linked and linked["found"] else None
+        relation = {"manual": manual, "maiweave": linked, "effective": manual if manual is not None else level}
+        return {"ok": True, "view": self._view(scope), "life": self._life_view(),
+                "weave": self._linked(), "relation": relation}
 
     @API("draft", description="从 MaiBot 当前人设生成可编辑草稿")
     async def draft(self, signature: str, revision: int) -> dict:
@@ -371,7 +481,7 @@ class EmotionPlugin(MaiBotPlugin):
             try:
                 result = await asyncio.wait_for(self.ctx.llm.generate(
                     data_prompt(PROFILE_PROMPT, {"人设": source}), model=self.settings.recognition.model,
-                    temperature=0, max_tokens=320), 5.5)
+                    temperature=0, max_tokens=self.settings.recognition.draft_max_tokens), 6.5)
             except Exception:
                 return {"ok": False, "message": "宿主模型暂时无法生成草稿，请稍后重试。"}
             if not await self.refresh_profile():
@@ -383,28 +493,50 @@ class EmotionPlugin(MaiBotPlugin):
                 return {"ok": False, "message": "模型返回的草稿格式无效，请重试或手动填写。"}
             return {"ok": True, "profile": profile.model_dump()}
 
-    @API("save", description="校验并保存情绪档案及手动关系")
-    async def save(self, signature: str, revision: int, profile: dict, relationships: list) -> dict:
+    @API("save", description="校验并保存麦情绪参数、人设和手动关系")
+    async def save(self, signature: str, revision: int, profile: dict, relationships: list,
+                   settings: dict | None = None) -> dict:
         if not await self.refresh_profile():
             return PERSONALITY_ERROR
-        if signature != self.signature or revision != self.revision:
-            return CONFLICT
         try:
             validated = Profile.model_validate(profile)
+            panel = validate_settings(settings, self.settings.plugin.config_version) if settings is not None else None
             if profile.keys() != Profile.model_fields.keys() or len(relationships) > 100:
                 raise ValueError()
             rows = [Relationship.model_validate(row) for row in relationships]
             if len({row.scope for row in rows}) != len(rows):
                 return {"ok": False, "message": "存在重复的平台、会话和用户组合。"}
-        except (ValidationError, ValueError, TypeError):
-            return {"ok": False, "message": "档案或关系数据无效，请检查数值、标识和关系数量。"}
-        if not self.store.save(self.key, validated, rows, revision, self.clock(), self.profile, self.settings.dynamics):
-            self.revision = self.store.revision()
-            return CONFLICT
-        self.profile = validated
-        self.revision += 1
-        self._invalidate()
-        return {"ok": True, "revision": self.revision}
+        except ValidationError as error:
+            location = error.errors(include_input=False, include_url=False)[0]["loc"]
+            section = next((group for group in settings_sections() if group["id"] == location[0]), None)
+            field = next((item for item in section["fields"] if item["id"] == location[-1]), None) if section else None
+            message = f"「{field['label']}」的值不在允许范围内。" if field else "档案或手动关系格式不正确，请核对各字段。"
+            return {"ok": False, "message": message, "section": section["id"] if section else None}
+        except (ValueError, TypeError, AttributeError):
+            return {"ok": False, "message": "配置字段不完整，请重新载入后核对。"}
+        async with self.lifecycle_lock:
+            if not self.active or signature != self.signature:
+                return CONFLICT
+            if (validated == self.profile and (panel is None or (self.uses_panel_config and panel == self.settings))
+                    and sorted(rows, key=lambda row: row.scope) == self.store.relationships()):
+                return self._save_receipt()
+            if revision != self.revision:
+                return CONFLICT
+            if not self.store.save(self.key, validated, rows, revision, self.clock(), self.profile, self.settings, panel):
+                self.revision = self.store.revision()
+                return CONFLICT
+            self.profile = validated
+            self.revision += 1
+            self._invalidate()
+            if panel is not None:
+                self.uses_panel_config = True
+                await self._apply_settings(panel)
+            return self._save_receipt()
+
+    def _save_receipt(self) -> dict:
+        return {"ok": True, "revision": self.revision, "profile": self.profile.model_dump(),
+                "relationships": [row.model_dump() for row in self.store.relationships()],
+                "settings": self._editable_settings()}
 
 
 def create_plugin() -> EmotionPlugin:

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>参数配置</title>
+<style>
+  :root{color-scheme:light;--page:var(--maibot-background,#f2f5f1);--paper:var(--maibot-surface,#fff);
+    --ink:var(--maibot-foreground,#26352e);--muted:var(--maibot-muted,#52655a);--line:var(--maibot-border,#d8e4dc);
+    --brand:var(--maibot-primary,#365e4c);--error:var(--maibot-danger,#a13e51);--radius:22px}
+  :root.dark{color-scheme:dark;--page:var(--maibot-background,#191f1f);--paper:var(--maibot-surface,#222a28);
+    --ink:var(--maibot-foreground,#eef5f0);--muted:var(--maibot-muted,#b8c6bc);--line:var(--maibot-border,#40524a);
+    --brand:var(--maibot-primary,#a1d2b7);--error:var(--maibot-danger,#ffa9b0)}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);background:var(--page);font:14px/1.55 var(--maibot-font-body,system-ui,sans-serif)}
+  main{width:min(1150px,100%);margin:auto;padding:clamp(14px,3vw,42px)}
+  h1,h2,h3,p{margin:0} h1{font:700 clamp(25px,4vw,36px)/1.15 var(--maibot-font-display,system-ui);letter-spacing:-.025em}
+  h2{font-size:19px} h3{font-size:14px} p,small{color:var(--muted)}
+  button,select,input{font:inherit;color:inherit;min-width:0}
+  button,select,input[type=text]{min-height:39px;border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:6px 11px}
+  button{cursor:pointer} button:hover:not(:disabled){border-color:var(--brand)} button:disabled{opacity:.55;cursor:default}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+  .primary{color:var(--brand);font-weight:650;border-color:var(--brand)}
+  .head,.actions,.brand,.bar,.section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .head,.section-head,.bar{justify-content:space-between}
+  .brand p{margin-top:5px}
+  .logo{width:50px;height:50px;border-radius:15px;object-fit:cover;border:1px solid var(--line)}
+  #notice{margin:11px 0;color:var(--muted)} #notice:empty{display:none} #notice[data-error=true]{color:var(--error)}
+  fieldset{min-width:0;border:0;padding:0;margin:0}
+  .tabs{display:flex;gap:7px;overflow-x:auto;padding:5px;margin:17px 0 10px;border:1px solid var(--line);
+    border-radius:16px;background:color-mix(in srgb,var(--brand) 5%,var(--paper))}
+  .tabs button{white-space:nowrap;border-color:transparent;background:transparent}
+  .tabs button[aria-pressed=true]{background:var(--paper);color:var(--brand);border-color:var(--line);font-weight:680}
+  .card{border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);padding:clamp(14px,2.3vw,24px)}
+  .section-head{margin-bottom:14px} .section-head p{margin-top:4px}
+  .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .field{min-width:0;padding:12px;border-radius:15px;border:1px solid var(--line);display:grid;align-content:start;gap:8px}
+  .field-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .field output{color:var(--brand);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .field input[type=range]{display:block;width:100%;margin:4px 0;accent-color:var(--brand)}
+  .field input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand);margin:0}
+  .field.check{display:flex;align-items:center;justify-content:space-between}
+  .field input[type=text],.field select{width:100%}
+  .table-scroll{overflow-x:auto} table{width:100%;border-collapse:collapse;min-width:620px}
+  th,td{padding:7px 4px;text-align:left;border-bottom:1px solid var(--line)}
+  td input[type=text]{width:100%} td .field{min-width:128px;padding:7px}
+  .footer{position:sticky;bottom:0;margin:14px 0 0;padding:10px 0;background:var(--page);z-index:1}
+  #save-status{color:var(--muted)} #save-status[data-error=true]{color:var(--error)}
+  #no-relations{padding-top:9px}
+  [hidden]{display:none!important}
+  @media(max-width:600px){.fields{grid-template-columns:1fr}.card{border-radius:17px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <div class="brand"><img id="logo" class="logo" alt="" hidden><div><h1>参数配置</h1><p id="personality">正在连接 MaiBot</p></div></div>
+    <div class="actions"><button type="button" id="overview">情绪概览</button><button type="button" id="reload">重新载入</button></div>
+  </header>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <form id="editor" novalidate hidden>
+    <fieldset id="fields">
+      <nav class="tabs" id="tabs" aria-label="配置分组"></nav>
+      <div id="settings"></div>
+      <section class="card" id="profile" aria-labelledby="profile-title" hidden>
+        <div class="section-head">
+          <div><h2 id="profile-title">人设情绪档案</h2><p>生成草稿会把当前人设摘要交给已配置的模型，保存后生效。</p></div>
+          <button type="button" id="draft">从当前人设生成</button>
+        </div>
+        <div id="profile-fields" class="fields"></div>
+      </section>
+      <section class="card" id="relationships" aria-labelledby="relation-title" hidden>
+        <div class="section-head">
+          <div><h2 id="relation-title">手动人物关系</h2><p>手动设置优先于麦织等级，以平台、会话和用户三个标识匹配。</p></div>
+          <div class="actions"><select id="known-scope" aria-label="最近对话对象"></select><button type="button" id="add-known">添加所选对象</button><button type="button" id="add">新增关系</button></div>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">平台</th><th scope="col">会话 ID</th><th scope="col">用户 ID</th><th scope="col">关系等级</th><th scope="col">操作</th></tr></thead>
+          <tbody id="relations"></tbody>
+        </table></div>
+        <p id="no-relations">暂无手动关系。</p>
+      </section>
+      <footer class="bar footer"><div><p id="edit-status">保存后，插件立即使用面板参数。</p>
+        <p id="save-status" role="status" aria-live="polite"></p></div><button class="primary" type="submit">保存全部配置</button></footer>
+    </fieldset>
+  </form>
+</main>
+<script>
+  "use strict";
+  const node = id => document.getElementById(id);
+  const levels = ["普通","熟悉","亲近","亲密"];
+  const expressions = [["restrained","克制"],["warm","温和"],["direct","直接"],["lively","活泼"]];
+  const profileSliders = [["pleasure","常态愉悦度",-1,1],["arousal","常态唤醒度",-1,1],["dominance","常态掌控感",-1,1],
+    ["sensitivity","反应敏感度",0,1.5],["recovery","恢复速度倍率",.5,2],["restraint","表达克制度",0,1]];
+  const descriptions = {
+    plugin:"暂停计算时仍可打开侧栏和修改参数。插件本身的启停由 MaiBot 管理。",
+    recognition:"开启后，截断的消息文本会交给 MaiBot 已配置的模型评估。",
+    dynamics:"调整情绪变化的速度、消退时间和幅度上限。",
+    reply:"表达提示只在已有适用的事件评估时加入回复。",
+    maiweave:"开启后，只读获取麦织的日程和人物关系。"
+  };
+  let bridge, snapshot, busy = false, dirty = false, tab = "plugin", discardPending = false;
+  const controlGroups = {};
+
+  function element(tag, text) {
+    const item = document.createElement(tag);
+    if (text !== undefined) item.textContent = text;
+    return item;
+  }
+  function option(value, label) {
+    const item = element("option",label);
+    item.value = value;
+    return item;
+  }
+  function notice(text,error = false) {
+    node("notice").textContent = text;
+    node("notice").dataset.error = String(error);
+  }
+  function saveStatus(text,error = false) {
+    node("save-status").textContent = text;
+    node("save-status").dataset.error = String(error);
+  }
+  function theme(context) {
+    document.documentElement.classList.toggle("dark",context?.theme === "dark");
+  }
+  function setDirty(value) {
+    dirty = value;
+    discardPending = false;
+    node("edit-status").textContent = dirty ? "有尚未保存的修改。" : "保存后，插件立即使用面板参数。";
+  }
+  function fieldShell(label) {
+    const container = element("label"), title = element("span");
+    title.className = "field-title";
+    title.append(element("span",label));
+    container.className = "field";
+    container.append(title);
+    return {container,title};
+  }
+  function slider(label,value,min,max,step,format = String) {
+    const {container,title} = fieldShell(label), input = element("input"), output = element("output",format(value));
+    input.type = "range";
+    input.min = Math.min(min,value);
+    input.max = max;
+    const count = (value - Number(input.min)) / step;
+    input.step = Math.abs(count - Math.round(count)) < 1e-6 ? step : "any";
+    input.value = value;
+    input.setAttribute("aria-label",label);
+    input.addEventListener("input",() => { output.textContent = format(Number(input.value)); });
+    title.append(output);
+    container.append(input);
+    return {container,input};
+  }
+  function renderSetting(field,value) {
+    if (field.kind === "integer" || field.kind === "number") return slider(field.label,value,field.min,field.max,field.step,
+      num => Number(num.toFixed(4)).toString());
+    const {container} = fieldShell(field.label), input = element("input");
+    input.setAttribute("aria-label",field.label);
+    if (field.kind === "boolean") {
+      container.className += " check";
+      input.type = "checkbox";
+      input.checked = value;
+    } else {
+      input.type = "text";
+      input.maxLength = 120;
+      input.value = value;
+      input.placeholder = "留空使用宿主默认模型";
+    }
+    container.append(input);
+    return {container,input};
+  }
+  function renderProfile(profile) {
+    const fields = node("profile-fields");
+    fields.replaceChildren(...profileSliders.map(([id,label,min,max]) => {
+      const item = slider(label,profile[id],min,max,.01,num => num.toFixed(2));
+      item.input.id = id;
+      return item.container;
+    }));
+    const {container} = fieldShell("表达方式"), dropdown = element("select");
+    dropdown.id = "expression";
+    dropdown.setAttribute("aria-label","表达方式");
+    dropdown.append(...expressions.map(([value,label]) => option(value,label)));
+    dropdown.value = profile.expression;
+    container.append(dropdown);
+    fields.append(container);
+  }
+  function updateRows() { node("no-relations").hidden = node("relations").children.length !== 0; }
+  function appendRelationship(data = {}) {
+    const list = node("relations");
+    if (list.children.length >= 100) { notice("最多可设置 100 条手动关系。",true); return; }
+    const row = element("tr");
+    for (const [key,label] of [["platform","平台"],["session","会话 ID"],["user","用户 ID"]]) {
+      const cell = element("td"), input = element("input");
+      input.type = "text";
+      input.dataset.key = key;
+      input.setAttribute("aria-label",label);
+      input.maxLength = 128;
+      input.value = data[key] || "";
+      cell.append(input);
+      row.append(cell);
+    }
+    const relation = element("td"), level = slider("关系等级",data.level ?? 0,0,3,1,index => levels[index]);
+    level.input.dataset.key = "level";
+    relation.append(level.container);
+    const actions = element("td"), remove = element("button","移除");
+    remove.type = "button";
+    remove.addEventListener("click",() => { row.remove(); setDirty(true); updateRows(); });
+    actions.append(remove);
+    row.append(relation,actions);
+    list.append(row);
+    updateRows();
+  }
+  function selectTab(next) {
+    tab = next;
+    for (const button of node("tabs").children) button.setAttribute("aria-pressed",String(button.dataset.tab === tab));
+    for (const panel of node("settings").children) panel.hidden = panel.dataset.tab !== tab;
+    node("profile").hidden = tab !== "profile";
+    node("relationships").hidden = tab !== "relationships";
+  }
+  function render(data) {
+    snapshot = data;
+    node("personality").textContent = "当前人设 · " + data.personality;
+    const groups = data.sections.map(group => {
+      const panel = element("section"), header = element("div"), fields = element("div");
+      panel.dataset.tab = group.id;
+      panel.className = "card";
+      header.className = "section-head";
+      const head = element("div");
+      head.append(element("h2",group.title),element("p",descriptions[group.id]));
+      header.append(head);
+      fields.className = "fields";
+      controlGroups[group.id] = {};
+      for (const field of group.fields) {
+        const control = renderSetting(field,data.settings[group.id][field.id]);
+        controlGroups[group.id][field.id] = control.input;
+        fields.append(control.container);
+      }
+      panel.append(header,fields);
+      return panel;
+    });
+    node("settings").replaceChildren(...groups);
+    const tabs = [...data.sections,{id:"profile",title:"人设档案"},{id:"relationships",title:"手动关系"}];
+    node("tabs").replaceChildren(...tabs.map(item => {
+      const button = element("button",item.title);
+      button.type = "button";
+      button.dataset.tab = item.id;
+      button.addEventListener("click",() => selectTab(item.id));
+      return button;
+    }));
+    renderProfile(data.profile);
+    node("relations").replaceChildren();
+    data.relationships.forEach(appendRelationship);
+    updateRows();
+    const recent = node("known-scope");
+    const known = new Map((data.contacts || []).map(item => [JSON.stringify(item.scope),item.label + " · " + item.scope[0]]));
+    for (const scope of data.scopes) {
+      const key = JSON.stringify(scope);
+      if (!known.has(key)) known.set(key,scope.join(" / "));
+    }
+    recent.replaceChildren(option("",known.size ? "选择已知对象" : "暂无已知对象"),
+      ...[...known].map(([value,label]) => option(value,label)));
+    node("add-known").disabled = true;
+    selectTab(tab);
+    setDirty(false);
+    node("editor").hidden = false;
+  }
+  async function call(type,alias,args = {}) {
+    try {
+      const response = await bridge[type](alias,args);
+      if (response?.ok) return response;
+      notice(response?.message || "MaiBot 返回的数据不完整。",true);
+    } catch {
+      notice("与 MaiBot 的连接失败，请检查插件是否在线后重试。",true);
+    }
+    return null;
+  }
+  async function locked(work) {
+    if (busy || !bridge) return;
+    busy = true;
+    node("fields").disabled = true;
+    node("reload").disabled = true;
+    node("overview").disabled = true;
+    try { await work(); }
+    finally {
+      busy = false;
+      node("fields").disabled = false;
+      node("reload").disabled = false;
+      node("overview").disabled = false;
+    }
+  }
+  async function reload() {
+    await locked(async () => {
+      if (dirty && !discardPending) {
+        discardPending = true;
+        notice("再次点击「重新载入」会放弃尚未保存的修改。");
+        return;
+      }
+      const response = await call("query","configuration");
+      if (!response) return;
+      render(response);
+      notice("");
+      saveStatus("");
+    });
+  }
+  async function generate() {
+    await locked(async () => {
+      notice("正在根据当前人设生成草稿…");
+      const response = await call("action","draft",{signature:snapshot.signature,revision:snapshot.revision});
+      if (!response) return;
+      renderProfile(response.profile);
+      setDirty(true);
+      notice("草稿已填入，保存后生效。");
+    });
+  }
+  function settingsPayload() {
+    const profile = Object.fromEntries(profileSliders.map(([id]) => [id,Number(node(id).value)]));
+    profile.expression = node("expression").value;
+    const relationships = [...node("relations").rows].map(row => Object.fromEntries(
+      [...row.querySelectorAll("[data-key]")].map(field => [field.dataset.key,
+        field.dataset.key === "level" ? Number(field.value) : field.value.trim()])));
+    const settings = Object.fromEntries(Object.entries(controlGroups).map(([group, fields]) => [group,
+      Object.fromEntries(Object.entries(fields).map(([id,input]) => [id,
+        input.type === "range" ? Number(input.value) : input.type === "checkbox" ? input.checked : input.value]))]));
+    return {signature:snapshot.signature,revision:snapshot.revision,profile,relationships,settings};
+  }
+  async function save(event) {
+    event.preventDefault();
+    await locked(async () => {
+      const payload = settingsPayload();
+      if (payload.relationships.some(row => !row.platform || !row.session || !row.user)) {
+        selectTab("relationships");
+        saveStatus("请填写每条关系的平台、会话 ID 和用户 ID。",true);
+        return;
+      }
+      const uniqueRows = new Set(payload.relationships.map(row => JSON.stringify([row.platform,row.session,row.user])));
+      if (uniqueRows.size !== payload.relationships.length) {
+        selectTab("relationships");
+        saveStatus("请合并重复的手动关系。",true);
+        return;
+      }
+      notice("");
+      saveStatus("正在保存配置…");
+      try {
+        const response = await bridge.action("save",payload);
+        if (!response?.ok) {
+          if (response?.section) selectTab(response.section);
+          saveStatus(response?.message || "MaiBot 未返回保存结果。",true);
+          return;
+        }
+        render({...snapshot,...response});
+        saveStatus("全部配置已保存。");
+      } catch {
+        saveStatus("连接中断，暂时无法确认保存结果。可重试保存，当前编辑仍在。",true);
+      }
+    });
+  }
+  async function start() {
+    bridge = window.maibot;
+    try {
+      if (!bridge) throw new Error();
+      theme(await bridge.ready);
+    } catch {
+      bridge = null;
+      notice("请在 MaiBot 的插件侧栏打开参数配置。",true);
+      return;
+    }
+    await reload();
+    try {
+      const logo = await bridge.query("branding");
+      if (logo.src?.startsWith("data:image/png;base64,")) { node("logo").src = logo.src; node("logo").hidden = false; }
+    } catch {}
+  }
+  window.addEventListener("maibot:context",event => theme(event.detail));
+  node("reload").addEventListener("click",reload);
+  node("overview").addEventListener("click",async () => {
+    if (dirty && !discardPending) {
+      discardPending = true;
+      notice("再次点击「情绪概览」会放弃尚未保存的修改。");
+      return;
+    }
+    try { await bridge.navigate("emotion"); }
+    catch { notice("暂时无法打开情绪概览。",true); }
+  });
+  node("draft").addEventListener("click",generate);
+  node("editor").addEventListener("input",() => { setDirty(true); saveStatus(""); });
+  node("editor").addEventListener("submit",save);
+  node("add").addEventListener("click",() => { appendRelationship(); setDirty(true); });
+  node("known-scope").addEventListener("change",() => { node("add-known").disabled = !node("known-scope").value; });
+  node("add-known").addEventListener("click",() => {
+    const [platform,session,user] = JSON.parse(node("known-scope").value);
+    appendRelationship({platform,session,user});
+    setDirty(true);
+  });
+  void start();
+</script>
+</body>
+</html>

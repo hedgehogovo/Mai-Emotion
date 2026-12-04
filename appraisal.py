@@ -77,7 +77,7 @@ effect 为 gain/help/loss/offense/threat/repair/none；
 relevance、control 为 low/medium/high，impact 为 small/medium/large；
 confidence 为 0 到 1；scene 为 social/facts/support/unclear；related_to_sender 为布尔值；
 evidence 必须是当前消息里的连续原文片段，不能用上文代替。无证据填空字符串。
-只评价当前消息新增的事件。人设用于理解什么事与麦麦有关。普通礼貌、附和、夸张、引用、
+只标注当前消息新增且最明确的一件事。有多个后果时用原文证据最清楚的一项。人设用于理解什么事与麦麦有关。普通礼貌、附和、夸张、引用、
 重复叙述、假设和证据不足的反讽视为 none。安慰、求助、健康安全和事实问题分别标 support 或 facts。
 不要根据语气猜正向，负面事实也要按实际标记。仅明确修复或威胁解除才标 repair。结合引用上下文
 判断反讽，没有依据就弃权。仅当发言人参与或直接导致事件时标 related_to_sender 为 true。

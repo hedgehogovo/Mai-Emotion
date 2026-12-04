@@ -9,9 +9,10 @@ Expression = Literal["restrained", "warm", "direct", "lively"]
 
 
 class General(PluginConfigBase):
+    """建议在侧栏「麦情绪 → 参数配置」统一调整插件参数。首次保存后，面板设置优先。"""
     __ui_label__ = "常规"
     config_version: str = Field(default="1.0.0", description="配置结构版本")
-    enabled: bool = Field(default=True, description="启用情绪状态")
+    enabled: bool = Field(default=True, description="启用情绪状态计算")
     history_days: int = Field(default=7, ge=1, le=30, description="历史保留天数")
 
 
@@ -21,7 +22,8 @@ class Recognition(PluginConfigBase):
     addressed_groups_only: bool = Field(default=True, description="群聊仅评估明确提及麦麦的消息")
     model: str = Field(default="", max_length=120, description="宿主模型名称，留空使用默认模型")
     max_chars: int = Field(default=600, ge=80, le=1600, description="单条消息读取字数上限")
-    max_tokens: int = Field(default=320, ge=192, le=768, description="单次评估输出词元上限")
+    max_tokens: int = Field(default=1536, ge=192, le=4096, description="单次评估输出词元上限")
+    draft_max_tokens: int = Field(default=1536, ge=320, le=4096, description="生成单份人设草稿的输出词元上限")
     per_minute: int = Field(default=12, ge=1, le=60, description="每分钟最多发起的事件评估次数")
     queue_size: int = Field(default=24, ge=1, le=100, description="排队消息数量上限")
     timeout: float = Field(default=4, ge=0.5, le=8, description="单次事件评估超时秒数")
@@ -59,6 +61,34 @@ class EmotionConfig(PluginConfigBase):
     dynamics: Dynamics = Field(default_factory=Dynamics)
     reply: Reply = Field(default_factory=Reply)
     maiweave: Integration = Field(default_factory=Integration)
+
+
+def settings_sections() -> list[dict]:
+    sections = []
+    for key, section in EmotionConfig.model_fields.items():
+        model = section.annotation
+        fields = []
+        for name, schema in model.model_json_schema()["properties"].items():
+            if name == "config_version":
+                continue
+            field = {"id": name, "label": schema["description"], "kind": schema["type"]}
+            if schema["type"] in ("integer", "number"):
+                step = 1 if schema["type"] == "integer" else 0.001 if name == "threshold" else 0.01
+                minimum = schema.get("minimum", schema.get("exclusiveMinimum", 0) + step)
+                field.update(min=minimum, max=schema["maximum"], step=step)
+            fields.append(field)
+        sections.append({"id": key, "title": model.__ui_label__, "fields": fields})
+    return sections
+
+
+def validate_settings(values: dict, version: str) -> EmotionConfig:
+    if values.keys() != EmotionConfig.model_fields.keys():
+        raise ValueError("配置分组不完整")
+    for group in settings_sections():
+        if values[group["id"]].keys() != {field["id"] for field in group["fields"]}:
+            raise ValueError("配置字段不完整")
+    return EmotionConfig.model_validate(
+        {**values, "plugin": {**values["plugin"], "config_version": version}}, strict=True)
 
 
 class Profile(BaseModel):
