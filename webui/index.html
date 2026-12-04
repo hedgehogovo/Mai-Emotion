@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>麦情绪</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: var(--maibot-background, #f5f7fa);
+      --card: var(--maibot-surface, #fff);
+      --ink: var(--maibot-foreground, #202934);
+      --dim: var(--maibot-muted, #536173);
+      --line: var(--maibot-border, #dce3e9);
+      --accent: var(--maibot-primary, #225bad);
+      --round: var(--maibot-radius, 12px);
+      --pleasure: #b02956;
+      --arousal: #2765b9;
+      --dominance: #11745a;
+    }
+    :root.dark {
+      color-scheme: dark;
+      --page: var(--maibot-background, #181e28);
+      --card: var(--maibot-surface, #222a36);
+      --ink: var(--maibot-foreground, #f0f4fa);
+      --dim: var(--maibot-muted, #b8c5d6);
+      --line: var(--maibot-border, #465466);
+      --accent: var(--maibot-primary, #9ac4ff);
+      --pleasure: #ff8bb0;
+      --arousal: #83b7ff;
+      --dominance: #6be1b4;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--page); font: 14px/1.6 var(--maibot-font-body, system-ui, sans-serif); }
+    main { width: min(1120px, 100%); padding: clamp(12px, 3vw, 30px); margin: auto; }
+    header, footer, .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    header { padding-bottom: 5px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font: 650 28px/1.3 var(--maibot-font-display, system-ui, sans-serif); }
+    h2 { font-size: 17px; }
+    h3 { font-size: 14px; }
+    p, small { color: var(--dim); }
+    .card { margin: 16px 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); }
+    .section-head { margin-bottom: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, select, input { font: inherit; color: inherit; min-width: 0; }
+    button, select, input:not([type=range]) {
+      min-height: 36px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); padding: 5px 10px;
+    }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .primary { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+    #scope { max-width: 100%; }
+    #notice { min-height: 1.6em; margin: 8px 0 0; }
+    #notice[data-error=true] { color: var(--pleasure); }
+    .meters, .sliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .meter, .slider { border: 1px solid var(--line); border-radius: var(--round); padding: 9px 11px; }
+    .meter output { display: block; color: var(--series); font-size: 25px; font-variant-numeric: tabular-nums; }
+    .meter meter, .slider input { display: block; width: 100%; accent-color: var(--series, var(--accent)); }
+    .meter meter::-webkit-meter-optimum-value { background: var(--series); }
+    .slider span { display: flex; justify-content: space-between; gap: 8px; }
+    .slider output { color: var(--dim); font-variant-numeric: tabular-nums; }
+    .chart { margin-top: 10px; }
+    svg { display: block; width: 100%; max-height: 260px; }
+    svg text { fill: var(--dim); font-size: 12px; }
+    svg line { stroke: var(--line); }
+    svg polyline, svg circle { stroke: var(--series); }
+    svg circle { fill: var(--series); }
+    #empty { padding: 12px 0; }
+    .pleasure { --series: var(--pleasure); }
+    .arousal { --series: var(--arousal); }
+    .dominance { --series: var(--dominance); }
+    #sources { padding-left: 1.4em; margin: 6px 0 0; }
+    #sources li + li { margin-top: 4px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 530px; }
+    th, td { padding: 6px 5px; text-align: left; border-bottom: 1px solid var(--line); }
+    td input { width: 100%; }
+    fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+    #expression { margin: 12px 0 8px 8px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) { .card { padding: 12px; } .sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>麦情绪</h1><p id="personality">正在连接 MaiBot</p></div>
+    <button type="button" id="refresh">刷新</button>
+  </header>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <section id="overview" class="card" aria-labelledby="state-title" hidden>
+    <div class="section-head">
+      <h2 id="state-title">情绪状态</h2>
+      <select id="scope" aria-label="状态查看范围"></select>
+    </div>
+    <div id="meters" class="meters"></div>
+    <div class="chart">
+      <svg id="graph" viewBox="0 0 680 224" role="img" aria-label="愉悦度、唤醒度和掌控感时间折线"></svg>
+      <p id="empty" hidden>暂无变化记录。当前数值会在上方更新。</p>
+    </div>
+    <p id="life"></p>
+    <h3 id="sources-title" hidden>近期变化</h3>
+    <ul id="sources"></ul>
+  </section>
+  <form id="editor" hidden>
+    <fieldset id="fields">
+      <section class="card" aria-labelledby="profile-title">
+        <div class="section-head">
+          <h2 id="profile-title">人设情绪档案</h2>
+          <button type="button" id="draft">从当前人设生成</button>
+        </div>
+        <div id="sliders" class="sliders"></div>
+        <label>表达方式<select id="expression"></select></label>
+        <p>生成草稿会把当前人设摘要交给 MaiBot 已配置的模型。草稿可编辑，保存后生效。</p>
+      </section>
+      <section class="card" aria-labelledby="relationships-title">
+        <div class="section-head">
+          <div><h2 id="relationships-title">手动人物关系</h2><p>按平台、会话和用户设置。同一对象的手动等级优先于 MaiWeave。</p></div>
+          <div class="actions"><button type="button" id="use-scope">添加当前对象</button><button type="button" id="add">新增关系</button></div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">平台</th><th scope="col">会话 ID</th><th scope="col">用户 ID</th><th scope="col">关系</th><th scope="col">操作</th></tr></thead>
+          <tbody id="relations"></tbody>
+        </table></div>
+        <p id="no-relations">暂无手动关系。</p>
+      </section>
+      <footer><p id="settings"></p><button type="submit" class="primary">保存档案和关系</button></footer>
+    </fieldset>
+  </form>
+</main>
+<script>
+  "use strict";
+  const axes = [["pleasure", "愉悦度"], ["arousal", "唤醒度"], ["dominance", "掌控感"]];
+  const limits = [...axes.map(([key, label]) => [key, "常态" + label, -1, 1]),
+    ["sensitivity", "反应敏感度", 0, 1.5], ["recovery", "恢复速度", 0.5, 2], ["restraint", "表达克制度", 0, 1]];
+  const expressions = [["restrained", "克制"], ["warm", "温和"], ["direct", "直接"], ["lively", "活泼"]];
+  const levels = ["普通", "熟悉", "亲近", "亲密"];
+  const node = id => document.getElementById(id);
+  const date = time => new Date(time * 1000).toLocaleString("zh-CN", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  const signed = value => (value > 0 ? "+" : "") + value.toFixed(2);
+  const svgNs = "http://www.w3.org/2000/svg";
+  const scopeValue = row => JSON.stringify(row);
+  let snapshot, bridge, busy = false, dirty = false, viewing = false;
+
+  function element(tag, text) {
+    const result = document.createElement(tag);
+    if (text !== undefined) result.textContent = text;
+    return result;
+  }
+
+  function option(value, label) {
+    const result = element("option", label);
+    result.value = value;
+    return result;
+  }
+
+  function shape(tag, properties, text) {
+    const result = document.createElementNS(svgNs, tag);
+    for (const [key, value] of Object.entries(properties)) result.setAttribute(key, value);
+    if (text !== undefined) result.textContent = text;
+    return result;
+  }
+
+  function notice(text, error = false) {
+    node("notice").textContent = text;
+    node("notice").dataset.error = String(error);
+  }
+
+  function theme(context) {
+    document.documentElement.classList.toggle("dark", context?.theme === "dark");
+  }
+
+  function renderView(data) {
+    node("meters").replaceChildren(...axes.map(([key, label], index) => {
+      const item = element("div"), meter = element("meter");
+      item.className = "meter " + key;
+      meter.min = -1;
+      meter.max = 1;
+      meter.value = data.pad[index];
+      meter.setAttribute("aria-label", label);
+      item.append(element("h3", label), element("output", signed(data.pad[index])), meter);
+      return item;
+    }));
+    const graph = node("graph"), history = data.history;
+    graph.replaceChildren();
+    graph.toggleAttribute("hidden", history.length === 0);
+    node("empty").hidden = history.length > 0;
+    node("sources-title").hidden = history.length === 0;
+    node("sources").replaceChildren(...history.slice(-5).reverse().map(item => {
+      const changes = item.delta.map((value, index) => value ? axes[index][1] + " " + signed(value) : "").filter(Boolean);
+      return element("li", date(item.time) + " · " + item.label + (changes.length ? " · " + changes.join("、") : ""));
+    }));
+    if (!history.length) return;
+    const start = history[0].time, span = Math.max(1, data.time - start);
+    const points = [...history, {time: data.time, pad: data.pad}];
+    const x = time => 40 + (time - start) / span * 606;
+    const y = value => 104 - value * 84;
+    for (const value of [1, 0.5, 0, -0.5, -1]) {
+      graph.append(shape("line", {x1: 40, x2: 646, y1: y(value), y2: y(value)}),
+        shape("text", {x: 32, y: y(value) + 4, "text-anchor": "end"}, String(value)));
+    }
+    graph.append(shape("text", {x: 40, y: 212}, date(start)),
+      shape("text", {x: 646, y: 212, "text-anchor": "end"}, date(data.time)));
+    axes.forEach(([key], index) => {
+      const coordinates = points.map(point => x(point.time) + "," + y(point.pad[index]));
+      graph.append(shape("polyline", {points: coordinates.join(" "), class: key, fill: "none",
+        "stroke-width": 2, "vector-effect": "non-scaling-stroke"}),
+        shape("circle", {cx: x(data.time), cy: y(data.pad[index]), r: 3.5, class: key}));
+    });
+  }
+
+  function renderProfile(profile) {
+    node("sliders").replaceChildren(...limits.map(([key, label, min, max]) => {
+      const container = element("label"), labelLine = element("span"), input = element("input");
+      const output = element("output", Number(profile[key]).toFixed(2));
+      container.className = "slider";
+      input.id = key;
+      input.type = "range";
+      input.min = min;
+      input.max = max;
+      input.step = "any";
+      input.value = profile[key];
+      input.setAttribute("aria-label", label);
+      input.addEventListener("input", () => { output.textContent = Number(input.value).toFixed(2); });
+      labelLine.append(element("span", label), output);
+      container.append(labelLine, input);
+      return container;
+    }));
+    const expression = node("expression");
+    expression.replaceChildren(...expressions.map(([key, label]) => option(key, label)));
+    expression.value = profile.expression;
+  }
+
+  function toggleRows() {
+    node("no-relations").hidden = node("relations").children.length !== 0;
+  }
+
+  function appendRelationship(data = {}) {
+    const list = node("relations");
+    if (list.children.length >= 100) {
+      notice("最多可设置 100 条手动关系。", true);
+      return;
+    }
+    const row = element("tr");
+    for (const [key, label] of [["platform", "平台"], ["session", "会话 ID"], ["user", "用户 ID"]]) {
+      const cell = element("td"), input = element("input");
+      input.dataset.key = key;
+      input.setAttribute("aria-label", label);
+      input.maxLength = 128;
+      input.required = true;
+      input.value = data[key] ?? "";
+      cell.append(input);
+      row.append(cell);
+    }
+    const relation = element("td"), select = element("select");
+    select.setAttribute("aria-label", "关系等级");
+    select.dataset.key = "level";
+    select.append(...levels.map((label, index) => option(index, label)));
+    select.value = data.level ?? 0;
+    relation.append(select);
+    const actions = element("td"), remove = element("button", "移除");
+    remove.type = "button";
+    remove.addEventListener("click", () => { row.remove(); dirty = true; toggleRows(); });
+    actions.append(remove);
+    row.append(relation, actions);
+    list.append(row);
+    toggleRows();
+  }
+
+  function renderDashboard(data) {
+    const scope = node("scope"), selected = scope.value;
+    snapshot = data;
+    node("personality").textContent = data.personality;
+    scope.replaceChildren(option(scopeValue(["", "", ""]), "全局 · 仅人设与日程"),
+      ...data.scopes.map(row => option(scopeValue(row), row.join(" / "))));
+    if ([...scope.options].some(item => item.value === selected)) scope.value = selected;
+    node("use-scope").disabled = !JSON.parse(scope.value)[0];
+    renderView(data.view);
+    renderProfile(data.profile);
+    node("relations").replaceChildren();
+    data.relationships.forEach(appendRelationship);
+    toggleRows();
+    const life = data.life;
+    node("life").textContent = !data.weave ? "MaiWeave 联动关闭" : life ? [
+      life.current && "当前活动 " + life.current, life.next && "下一项 " + life.next,
+      life.energy !== null && "MaiWeave 精力 " + life.energy.toFixed(1),
+      life.mood !== null && "MaiWeave 心情 " + life.mood.toFixed(1)
+    ].filter(Boolean).join(" · ") || "MaiWeave 暂无活动" : "MaiWeave 暂无有效状态";
+    node("settings").textContent = data.enabled ? "事件识别" + (data.recognition ? "开启" : "关闭") +
+      " · 回复影响" + (data.reply ? "开启" : "关闭") + " · 在 MaiBot 的插件配置中调整" : "情绪功能已停用";
+    node("overview").hidden = false;
+    node("editor").hidden = false;
+  }
+
+  async function call(type, alias, data = {}) {
+    try {
+      const response = await bridge[type](alias, data);
+      if (response?.ok === true) return response;
+      notice(response?.message || "MaiBot 返回的数据不完整。", true);
+    } catch {
+      notice("与 MaiBot 的连接失败，请检查插件是否在线后重试。", true);
+    }
+    return null;
+  }
+
+  async function refreshView() {
+    if (!snapshot || viewing || busy || document.hidden) return;
+    const selected = node("scope").value;
+    const [platform, session, user] = JSON.parse(selected);
+    node("use-scope").disabled = !platform;
+    viewing = true;
+    try {
+      const result = await call("query", "view", {signature: snapshot.signature, platform, session, user});
+      if (result && node("scope").value === selected) renderView(result.view);
+    } finally {
+      viewing = false;
+    }
+    if (node("scope").value !== selected) await refreshView();
+  }
+
+  async function locked(work) {
+    if (busy) return;
+    busy = true;
+    node("fields").disabled = true;
+    node("refresh").disabled = true;
+    try { await work(); } finally {
+      busy = false;
+      node("fields").disabled = false;
+      node("refresh").disabled = false;
+    }
+  }
+
+  async function refresh() {
+    if (!bridge) return;
+    await locked(async () => {
+      if (dirty && !node("refresh").dataset.discard) {
+        node("refresh").dataset.discard = "yes";
+        notice("再次点击刷新会放弃尚未保存的编辑。");
+        return;
+      }
+      delete node("refresh").dataset.discard;
+      const result = await call("query", "dashboard");
+      if (!result) return;
+      renderDashboard(result);
+      dirty = false;
+      notice("");
+    });
+    if (snapshot && JSON.parse(node("scope").value)[0]) await refreshView();
+  }
+
+  async function generate() {
+    await locked(async () => {
+      notice("正在根据当前人设生成草稿…");
+      const result = await call("action", "draft", {signature: snapshot.signature, revision: snapshot.revision});
+      if (!result) return;
+      renderProfile(result.profile);
+      dirty = true;
+      notice("草稿已填入，保存后生效。");
+    });
+  }
+
+  function settingsPayload() {
+    const profile = Object.fromEntries(limits.map(([key]) => [key, Number(node(key).value)]));
+    profile.expression = node("expression").value;
+    const relationships = [...node("relations").rows].map(row => Object.fromEntries(
+      [...row.querySelectorAll("[data-key]")].map(field => [field.dataset.key,
+        field.dataset.key === "level" ? Number(field.value) : field.value.trim()])));
+    return {signature: snapshot.signature, revision: snapshot.revision, profile, relationships};
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    await locked(async () => {
+      const result = await call("action", "save", settingsPayload());
+      if (!result) return;
+      snapshot.revision = result.revision;
+      dirty = false;
+      delete node("refresh").dataset.discard;
+      notice("档案和关系已保存。");
+    });
+  }
+
+  async function start() {
+    bridge = window.maibot;
+    try {
+      if (!bridge) throw new Error();
+      theme(await bridge.ready);
+    } catch {
+      bridge = null;
+      node("personality").textContent = "侧栏未连接";
+      notice("请在 MaiBot 的插件侧栏打开麦情绪。", true);
+      return;
+    }
+    await refresh();
+    setInterval(refreshView, 20000);
+  }
+
+  window.addEventListener("maibot:context", event => theme(event.detail));
+  node("refresh").addEventListener("click", refresh);
+  node("draft").addEventListener("click", generate);
+  node("scope").addEventListener("change", refreshView);
+  node("editor").addEventListener("input", () => { dirty = true; });
+  node("editor").addEventListener("submit", save);
+  node("add").addEventListener("click", () => { appendRelationship(); dirty = true; });
+  node("use-scope").addEventListener("click", () => {
+    const [platform, session, user] = JSON.parse(node("scope").value);
+    if (platform) { appendRelationship({platform, session, user}); dirty = true; }
+  });
+  void start();
+</script>
+</body>
+</html>

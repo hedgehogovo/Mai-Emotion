@@ -1,0 +1,72 @@
+{
+  "schema_version": 2,
+  "required_capabilities": ["custom_pages", "structured_arguments"],
+  "pages": [
+    {
+      "id": "emotion",
+      "title": "麦情绪",
+      "icon": "chart",
+      "mode": "custom",
+      "entry": "webui/index.html",
+      "layout": "document",
+      "queries": {
+        "dashboard": {"api": "dashboard", "version": "1", "parameters": {}},
+        "view": {
+          "api": "view",
+          "version": "1",
+          "parameters": {
+            "signature": {"type": "string", "required": true, "max_length": 64},
+            "platform": {"type": "string", "required": true, "max_length": 128},
+            "session": {"type": "string", "required": true, "max_length": 128},
+            "user": {"type": "string", "required": true, "max_length": 128}
+          }
+        }
+      },
+      "actions": {
+        "draft": {
+          "api": "draft",
+          "version": "1",
+          "parameters": {
+            "signature": {"type": "string", "required": true, "max_length": 64},
+            "revision": {"type": "integer", "required": true, "minimum": 0}
+          }
+        },
+        "save": {
+          "api": "save",
+          "version": "1",
+          "parameters": {
+            "signature": {"type": "string", "required": true, "max_length": 64},
+            "revision": {"type": "integer", "required": true, "minimum": 0},
+            "profile": {
+              "type": "object",
+              "required": true,
+              "properties": {
+                "pleasure": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
+                "arousal": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
+                "dominance": {"type": "number", "required": true, "minimum": -1, "maximum": 1},
+                "sensitivity": {"type": "number", "required": true, "minimum": 0, "maximum": 1.5},
+                "recovery": {"type": "number", "required": true, "minimum": 0.5, "maximum": 2},
+                "restraint": {"type": "number", "required": true, "minimum": 0, "maximum": 1},
+                "expression": {"type": "string", "required": true, "choices": ["restrained", "warm", "direct", "lively"]}
+              }
+            },
+            "relationships": {
+              "type": "array",
+              "required": true,
+              "max_items": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "platform": {"type": "string", "required": true, "max_length": 128},
+                  "session": {"type": "string", "required": true, "max_length": 128},
+                  "user": {"type": "string", "required": true, "max_length": 128},
+                  "level": {"type": "integer", "required": true, "minimum": 0, "maximum": 3}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

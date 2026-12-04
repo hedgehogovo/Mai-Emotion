@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "id": "orxilv.mai_emotion",
+  "name": "麦情绪",
+  "version": "0.1.0",
+  "description": "为 MaiBot 提供会随交流和日程缓慢变化的多维情绪状态。",
+  "author": {"name": "orxil.v", "url": "https://github.com/hedgehogovo"},
+  "license": "GPL-3.0-or-later",
+  "urls": {"repository": "https://github.com/hedgehogovo/Mai-Emotion"},
+  "host_application": {"min_version": "1.4.9", "max_version": "1.4.9"},
+  "sdk": {"min_version": "2.23.0", "max_version": "2.23.0"},
+  "dependencies": [],
+  "plugin_type": "tool",
+  "display": {"icon": {"type": "local", "value": "assets/logo.png", "fallback": "chart"}},
+  "capabilities": ["llm.generate", "personality.get_current", "api.call", "custom_pages"],
+  "i18n": {"default_locale": "zh-CN", "supported_locales": ["zh-CN"]}
+}
