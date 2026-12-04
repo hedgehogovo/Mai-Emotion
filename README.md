@@ -6,7 +6,7 @@
   <a href="https://github.com/hedgehogovo/Mai-Emotion"><img src="https://img.shields.io/github/stars/hedgehogovo/Mai-Emotion?style=flat-square" alt="GitHub 星标"></a>
   <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-2f7d32?style=flat-square" alt="许可 GPL-3.0-or-later">
   <img src="https://img.shields.io/badge/MaiBot-1.4.9-4b8bbe?style=flat-square" alt="MaiBot 1.4.9">
-  <img src="https://img.shields.io/badge/插件版本-0.1.0-ef6c00?style=flat-square" alt="插件版本 0.1.0">
+  <img src="https://img.shields.io/badge/插件版本-0.1.1-ef6c00?style=flat-square" alt="插件版本 0.1.1">
 </p>
 
 <h1 align="center">麦情绪</h1>

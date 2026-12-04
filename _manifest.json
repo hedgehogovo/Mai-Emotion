@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "id": "orxilv.mai_emotion",
   "name": "麦情绪",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "为 MaiBot 提供按人设、对话对象和日程变化的 PAD 情绪状态，可在 WebUI 查看趋势并调节回复表达。",
   "author": {"name": "orxil.v", "url": "https://github.com/hedgehogovo"},
   "license": "GPL-3.0-or-later",
@@ -17,6 +17,6 @@
   "plugin_type": "chat",
   "changelog": "CHANGELOG.md",
   "display": {"icon": {"type": "local", "value": "assets/icon.png", "fallback": "activity"}},
-  "capabilities": ["llm.generate", "personality.get_current", "api.call", "chat.get_all_streams", "custom_pages"],
+  "capabilities": ["llm.generate", "personality.get_current", "api.call", "chat.get_all_streams", "custom_pages", "structured_arguments"],
   "i18n": {"default_locale": "zh-CN", "supported_locales": ["zh-CN"]}
 }

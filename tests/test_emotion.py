@@ -154,6 +154,11 @@ class EngineTests(unittest.TestCase):
         self.assertLessEqual(icon.stat().st_size, 512 * 1024)
         self.assertEqual(icon.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
+    def test_manifest_declares_required_webui_capabilities(self):
+        manifest = json.loads((ROOT / "_manifest.json").read_text(encoding="utf-8"))
+        webui = json.loads((ROOT / "webui.json").read_text(encoding="utf-8"))
+        self.assertLessEqual(set(webui["required_capabilities"]), set(manifest["capabilities"]))
+
     def test_pad_interpretation_uses_all_three_axes_and_neutral_band(self):
         self.assertEqual(describe_pad((0.02, 0.04, -0.06))["label"], "平静")
         self.assertEqual(describe_pad((0.4, 0.3, 0.1))["label"], "欣喜")
