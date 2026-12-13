@@ -159,6 +159,20 @@ class EngineTests(unittest.TestCase):
         webui = json.loads((ROOT / "webui.json").read_text(encoding="utf-8"))
         self.assertLessEqual(set(webui["required_capabilities"]), set(manifest["capabilities"]))
 
+    def test_manifest_requires_baseline_but_does_not_pin_host_or_sdk(self):
+        manifest = json.loads((ROOT / "_manifest.json").read_text(encoding="utf-8"))
+        for component, baseline, upgrade in (
+            ("host_application", (1, 4, 9), (2, 0, 0)),
+            ("sdk", (2, 23, 0), (3, 0, 0)),
+        ):
+            with self.subTest(component=component):
+                minimum = manifest[component]["min_version"]
+                maximum = manifest[component]["max_version"]
+                self.assertRegex(minimum, r"^\d+\.\d+\.\d+$")
+                self.assertRegex(maximum, r"^\d+\.\d+\.\d+$")
+                self.assertEqual(tuple(map(int, minimum.split("."))), baseline)
+                self.assertGreaterEqual(tuple(map(int, maximum.split("."))), upgrade)
+
     def test_pad_interpretation_uses_all_three_axes_and_neutral_band(self):
         self.assertEqual(describe_pad((0.02, 0.04, -0.06))["label"], "平静")
         self.assertEqual(describe_pad((0.4, 0.3, 0.1))["label"], "欣喜")

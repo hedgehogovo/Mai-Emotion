@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://github.com/hedgehogovo/Mai-Emotion"><img src="https://img.shields.io/github/stars/hedgehogovo/Mai-Emotion?style=flat-square" alt="GitHub 星标"></a>
   <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-2f7d32?style=flat-square" alt="许可 GPL-3.0-or-later">
-  <img src="https://img.shields.io/badge/MaiBot-1.4.9-4b8bbe?style=flat-square" alt="MaiBot 1.4.9">
-  <img src="https://img.shields.io/badge/插件版本-0.1.1-ef6c00?style=flat-square" alt="插件版本 0.1.1">
+  <img src="https://img.shields.io/badge/MaiBot-1.4.9%2B-4b8bbe?style=flat-square" alt="MaiBot 1.4.9 或更新版本">
+  <img src="https://img.shields.io/badge/插件版本-0.1.2-ef6c00?style=flat-square" alt="插件版本 0.1.2">
 </p>
 
 <h1 align="center">麦情绪</h1>
@@ -33,7 +33,9 @@
 3. 打开「麦情绪 → 参数配置 → 人设档案」，点击「从当前人设生成」或手动调整滑杆，再点击「保存全部配置」。
 4. 在「参数配置」按需开启「事件识别」「对话表达」「MaiWeave 联动」。事件识别与对话表达需要分别开启才能在对话中看到影响。MaiWeave 联动需要同一实例中已启用提供版本 `"1"` 只读接口的 MaiWeave。
 
-宿主集成使用 MaiBot **1.4.9**、其配套 Dashboard **1.10.9** 和 SDK **2.23.0** 的接口。运行时依赖由宿主提供。侧栏需要支持 WebUI 页面协议 v2、自定义页面和结构化参数的 Dashboard。参见 [MaiBot 插件文档](https://docs.maibot.chat/develop/plugin/)。
+最低要求为 MaiBot **1.4.9**、SDK **2.23.0**；侧栏需要支持 WebUI 页面协议 v2、自定义页面和结构化参数的 Dashboard（基线 **1.10.9**）。运行时依赖由宿主提供。
+
+插件不锁定单一宿主或 SDK 版本。`9999.0.0` 是目前 Runner 要求填写的清单上限占位值，不是实测版本。新版若保留所用接口，无需仅为版本号更新插件；若移除或更改这些接口，仍需重新适配。参见 [MaiBot 清单文档](https://docs.maibot.chat/develop/plugin/manifest)。
 
 用 ZIP 安装后，先按宿主提示加载插件，让 Runner 生成完整配置。如果先切换启停导致提示缺少 `plugin.config_version`，请在麦情绪的原始配置中为 `[plugin]` 补上 `config_version = "1.0.0"` 并保存。
 
